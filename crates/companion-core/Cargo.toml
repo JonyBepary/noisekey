@@ -1,0 +1,27 @@
+[package]
+name = "companion-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aes = "0.9"
+anyhow = "1"
+btleplug = "0.11"
+cbc = "0.2"
+companion-proto = { path = "../companion-proto" }
+futures = "0.3"
+hex = "0.4"
+hidapi = { version = "2.6", default-features = false, features = ["linux-native"] }
+hkdf = "0.13"
+hmac = "0.13"
+keyring = "4"
+p256 = { version = "0.14", features = ["ecdh", "arithmetic"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+sk-cbor = { path = "../../vendor/cbor", default-features = false }
+tokio = { version = "1", features = ["full"] }
+uuid = "1"
+zeroize = { version = "1.8", features = ["derive"] }

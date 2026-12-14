@@ -1,0 +1,4 @@
+# Rootless access for OpenSK-BLE virtual FIDO2 bridge (/dev/uhid) and USB TOFU pairing (18d1:0239)
+KERNEL=="uhid", SUBSYSTEM=="misc", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="18d1", ATTRS{idProduct}=="0239", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="18d1", ATTRS{idProduct}=="023a", MODE="0660", GROUP="plugdev", TAG+="uaccess"

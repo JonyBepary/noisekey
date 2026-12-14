@@ -1,0 +1,10 @@
+[package]
+name = "oath-openpgp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hmac = { version = "0.12", default-features = false }
+sha1 = { version = "0.10", default-features = false }
+sha2 = { version = "0.10", default-features = false }

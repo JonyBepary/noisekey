@@ -1,0 +1,40 @@
+[package]
+name = "companion-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "OpenSK-BLE Cross-Platform Companion Hub GUI built on storytold/craft-libs"
+
+[[bin]]
+name = "opensk-ble-hub"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+bip39 = { version = "2.1", default-features = false, features = ["std"] }
+companion-core = { path = "../companion-core" }
+companion-proto = { path = "../companion-proto" }
+craft-atomic = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4" }
+craft-behavior = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4" }
+craft-dialogs = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4" }
+craft-host = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4" }
+craft-platform = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4", features = ["appearance", "clipboard", "clipboard-system"] }
+craft-png = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4" }
+craft-quit = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4" }
+craft-settings = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4" }
+craft-theme = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4" }
+craft-ui = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4", features = ["app"] }
+craft-window = { git = "https://github.com/storytold/craft-libs.git", rev = "6f26f71ad094624babc519d1505207ce6feaddb4", features = ["ui"] }
+eframe = { version = "0.37", default-features = false }
+egui = { version = "0.37", default-features = false }
+hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+lucide-icons = "1.91"
+qrcode = { version = "0.14", default-features = false }
+rand_core = { version = "0.6", features = ["getrandom"] }
+raw-window-handle = "0.6"
+rqrr = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+web-time = "1.1"

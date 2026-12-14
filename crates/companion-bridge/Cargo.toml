@@ -1,0 +1,16 @@
+[package]
+name = "companion-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1"
+bip39 = { version = "2", features = ["rand"] }
+clap = { version = "4", features = ["derive"] }
+companion-core = { path = "../companion-core" }
+companion-proto = { path = "../companion-proto" }
+hex = "0.4"
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }

@@ -1,0 +1,13 @@
+/target
+**/*.rs.bk
+*.zip
+*.bin
+*.hex
+*.uf2
+/screenshots/
+pairing.json
+*.opensk-backup
+audit.jsonl
+.DS_Store
+result
+result-*

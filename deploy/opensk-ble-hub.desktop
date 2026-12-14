@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenSK-BLE Companion Hub
+GenericName=Hardware Passkey & TOTP Manager
+Comment=Manage your nRF52840 OpenSK-BLE Passkeys, TOTP Authenticator, ML-DSA-44, and Encrypted Backups
+Exec=opensk-ble-hub
+Icon=security-high
+Terminal=false
+Categories=Utility;Security;
+Keywords=passkey;fido2;webauthn;totp;opensk;ble;
+StartupWMClass=opensk-ble-hub

@@ -1,0 +1,31 @@
+[package]
+name = "firmware-promicro"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+companion-proto = { path = "../companion-proto" }
+core-fsm = { path = "../core-fsm" }
+oath-openpgp = { path = "../oath-openpgp" }
+opensk = { path = "../../vendor/opensk", default-features = false, features = ["config_command", "es384", "software_crypto_ed25519"] }
+sk-cbor = { path = "../../vendor/cbor", default-features = false }
+
+cortex-m = "0.7"
+cortex-m-rt = { version = "0.7", features = ["set-vtor"] }
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread"] }
+embassy-futures = "0.1"
+embassy-nrf = { version = "0.11", features = ["nrf52840", "time-driver-rtc1", "gpiote", "unstable-pac"] }
+embassy-sync = "0.8"
+embassy-time = "0.5"
+embassy-usb = "0.6"
+embedded-alloc = "0.7"
+embedded-storage-async = "0.4"
+heapless = "0.9"
+nrf-mpsl = { version = "0.4", features = ["nrf52840", "critical-section-impl"] }
+nrf-sdc = { version = "0.4", features = ["nrf52840", "peripheral", "central"] }
+rand_core_06 = { package = "rand_core", version = "0.6", default-features = false }
+rand_core_10 = { package = "rand_core", version = "0.10.1", default-features = false }
+sequential-storage = "8.0"
+static_cell = "2.1"
+trouble-host = { version = "0.8", features = ["peripheral", "gatt", "derive", "default-packet-pool", "default-packet-pool-mtu-255", "default-packet-pool-size-16"] }
