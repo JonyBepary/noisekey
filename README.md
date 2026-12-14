@@ -1,6 +1,8 @@
-# OpenSK-BLE (`opensk-ble`)
+# NoiseKey
 
-Wireless FIDO2 / WebAuthn Passkey, Hardware TOTP, and Post-Quantum (`ML-DSA-44`, COSE `-48`) authenticator firmware for the bare **nRF52840 Pro Micro (`nice!nano`, `QIAAD0`)** with zero external wiring, paired with a pure-Rust cross-platform Companion Daemon, CLI, and Desktop Hub GUI.
+**NoiseKey** is a wireless FIDO2 / WebAuthn Passkey, Hardware TOTP, and Post-Quantum (`ML-DSA-44`, COSE `-48`) authenticator firmware for the bare **nRF52840 Pro Micro (`nice!nano`, `QIAAD0`)** with zero external wiring — paired with a pure-Rust cross-platform Companion Daemon, CLI, and **NoiseKey Hub** Desktop GUI.
+
+Built on OpenSK's CTAP2 core over an authenticated **`Noise_XXhfs` (X25519 + ML-KEM-768)** BLE GATT channel.
 
 ## Highlights
 
@@ -15,7 +17,7 @@ Wireless FIDO2 / WebAuthn Passkey, Hardware TOTP, and Post-Quantum (`ML-DSA-44`,
   - Stores the host static `Noise_XXhfs` key in the **OS keyring** (`org.freedesktop.secrets` / GNOME Keyring / KWallet) instead of plaintext JSON.
   - Auto-releases the BLE slot after 20 s idle and reconnects transparently on demand.
   - Serves a `0600` Unix-domain IPC socket (`$XDG_RUNTIME_DIR/opensk-ble.sock`) with `SO_PEERCRED` verification, Polkit `auth_self` OS approval prompts, and an append-only JSONL audit trail.
-- **Desktop Companion Hub (`opensk-ble-hub`):**
+- **NoiseKey Hub Desktop App (`opensk-ble-hub`):**
   - Pure-Rust desktop GUI built with `craft-libs` (`egui`/`wgpu`) and Lucide icons, styled with a WCAG AA+/AAA **Sanzo Wada** Dark (*Kuro-Sumi*) and Light (*Warm Washi*) color system.
   - Manage daemon & nRF52840 telemetry, hardware TOTP (`otpauth://` URI + QR image import), discoverable passkeys (`credMgmt` with COSE algorithm & `credProtect` badges), ML-DSA-44 self-tests, Pinned Peers & SPAKE2+ QR commissioning, atomic `0600` encrypted backups / BIP39 seeds, and FIDO2 PIN / `alwaysUv` policies.
 

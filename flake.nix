@@ -1,5 +1,5 @@
 {
-  description = "OpenSK-BLE Companion Hub (opensk-bled daemon + companion-bridge CLI + craft-libs desktop GUI + NixOS module)";
+  description = "NoiseKey — Wireless Post-Quantum FIDO2/Passkey & TOTP Companion Hub (daemon, CLI, GUI, NixOS module)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -54,7 +54,7 @@
             '';
             doCheck = false;
             meta = with pkgs.lib; {
-              description = "OpenSK-BLE Noise_XXhfs wireless passkey daemon, CLI, and craft-libs desktop Hub";
+              description = "NoiseKey: Noise_XXhfs wireless passkey daemon, CLI, and craft-libs desktop Hub";
               license = licenses.asl20;
               platforms = platforms.linux;
             };

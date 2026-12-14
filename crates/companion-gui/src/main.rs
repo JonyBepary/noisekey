@@ -1,4 +1,4 @@
-//! OpenSK-BLE Companion Hub Desktop App (`storytold/craft-libs`).
+//! NoiseKey Hub Desktop App (`storytold/craft-libs`).
 
 mod app;
 mod backend;
@@ -10,7 +10,7 @@ use craft_behavior::placement::Defaults;
 use craft_ui::shell::app::AppSpec;
 
 const APP_ID: &str = "opensk-ble-hub";
-const TITLE: &str = "OpenSK-BLE Companion Hub";
+const TITLE: &str = "NoiseKey Hub";
 const WINDOW_DEFAULT: [f32; 2] = [980.0, 680.0];
 const WINDOW_MIN: [f32; 2] = [740.0, 520.0];
 

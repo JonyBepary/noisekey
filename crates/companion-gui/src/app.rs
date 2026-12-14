@@ -543,7 +543,7 @@ impl HubApp {
 
             paint_icon_well(ui, Icon::ShieldCheck, Color32::WHITE, p.accent_btn, 28.0, 15.5);
             ui.label(
-                RichText::new("OpenSK-BLE Hub")
+                RichText::new("NoiseKey Hub")
                     .size(14.5)
                     .strong()
                     .color(p.text_primary),
@@ -2392,7 +2392,7 @@ impl ShellApp for HubApp {
 
     fn ui(&mut self, ui: &mut Ui) {
         AppShell::new(WindowKey::main())
-            .body_label("OpenSK-BLE Hub")
+            .body_label("NoiseKey Hub")
             .body(|ui, _, app: &mut HubApp| {
                 app.render_workspace(ui);
             })
