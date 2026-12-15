@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoiseKey — Wireless Passkeys on Bare nRF52840 Silicon</title>
+  <meta name="description" content="Open-source firmware and desktop companion hub that turns a bare nRF52840 Pro Micro into a wireless Noise_XXhfs FIDO2 passkey, hardware TOTP token, and ML-DSA-44 signer.">
+  <meta name="theme-color" content="#e5e1d8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+
+</head>
+<body>
+  <main id="top">
+    <!-- HERO: Striped commissioning card beside the Pro Micro stage -->
+    <section class="hero" aria-label="Introduction">
+      <div class="hero-card">
+        <div class="pin-band" aria-hidden="true">
+          <span class="pin-band__bar pin-band__bar--ink"></span><span class="pin-band__bar"></span>
+          <span class="pin-band__bar pin-band__bar--ink"></span><span class="pin-band__bar"></span>
+          <span class="pin-band__bar pin-band__bar--ink"></span><span class="pin-band__bar"></span>
+          <span class="pin-band__bar pin-band__bar--ink"></span><span class="pin-band__bar"></span>
+          <span class="pin-band__bar pin-band__bar--ink"></span><span class="pin-band__bar"></span>
+          <span class="pin-band__bar pin-band__bar--ink"></span><span class="pin-band__bar"></span>
+          <span class="pin-band__bar pin-band__bar--ink"></span><span class="pin-band__bar"></span>
+          <span class="pin-band__bar pin-band__bar--ink"></span><span class="pin-band__bar"></span>
+        </div>
+
+        <div class="hero-card__inner">
+          <a href="#top" class="wordmark" data-rise style="--i:0">
+            <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+              <rect width="40" height="40" rx="4" fill="currentColor"/>
+              <path d="M0 30H9V10H13L27 30H31V10H40" stroke="var(--bg)" stroke-width="3" pathLength="1"/>
+              <circle cx="9" cy="10" r="3.5" fill="var(--bg)"/><circle cx="31" cy="30" r="3.5" fill="var(--bg)"/>
+            </svg>NoiseKey</a>
+          <p class="edition">Hardware field guide &nbsp;/&nbsp; nRF52840</p>
+          <h1 class="hero-title" data-rise style="--i:1">Wireless passkeys<br>on <em>bare silicon.</em></h1>
+          <p class="hero-copy" data-rise style="--i:2">
+            Turn a Pro Micro board into a wireless security key. Approve passkeys, generate one-time codes and try post-quantum signatures with the Linux companion.
+          </p>
+          <div class="hero-actions" data-rise style="--i:3">
+            <a class="button" href="#simulator">Try the simulator <span aria-hidden="true">↘</span></a>
+            <a class="link-plain" href="https://github.com/JonyBepary/noisekey">View source ↗</a>
+          </div>
+        </div>
+
+        <nav class="hero-nav" aria-label="Primary">
+          <ul class="hero-nav__list">
+            <li><a class="link" href="#how-it-works">Protocol</a></li>
+            <li><a class="link" href="#showcase">Hub</a></li>
+            <li><a class="link" href="#proof">Proof</a></li>
+            <li><a class="link" href="#faq">Install</a></li>
+          </ul>
+        </nav>
+      </div>
+
+      <div class="hero-media">
+        <div class="crossfade-stage" data-crossfade>
+          <img
+            class="crossfade-slide crossfade-slide--top is-active"
+            src="assets/labyrinthine-circuit-board-lines-flickr-quapan.jpg"
+            width="1273"
+            height="927"
+            fetchpriority="high"
+            decoding="async"
+            alt="Reference photograph: close-up of copper paths and solder joints on a printed circuit board">
+          <img
+            class="crossfade-slide"
+            src="assets/machine-places-components-on-a-circuit-board.jpg"
+            width="1920"
+            height="2886"
+            loading="lazy"
+            decoding="async"
+            alt="Reference photograph: pick-and-place machine mounting components on a printed circuit board">
+          <img
+            class="crossfade-slide"
+            src="assets/circuit-board.jpg"
+            width="1920"
+            height="1280"
+            loading="lazy"
+            decoding="async"
+            alt="Macro view of green solder-mask surface-mount resistors, capacitors, and integrated circuits on a printed circuit board">
+        </div>
+        <div class="photo-controls" role="group" aria-label="Hardware photographs">
+          <span data-caption></span>
+          <button data-slide aria-label="Copper traces">01</button>
+          <button data-slide aria-label="Board assembly">02</button>
+          <button data-slide aria-label="Circuit detail">03</button>
+          <button data-pause>Pause</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. INTRO: Title, note, facts row -->
+    <section class="intro wrap" id="intro">
+      <div class="grid intro-top">
+        <h2 class="intro-heading" data-reveal style="--delay:0">Zero buttons,<br>paired trust</h2>
+        <p class="intro-note" data-reveal style="--delay:1">
+          The board has no physical switch. Its BLE connection uses a pinned Noise_XXhfs session, and the Linux Hub asks for host approval on privileged operations.
+        </p>
+      </div>
+
+      <div class="intro-facts">
+        <div class="fact" data-reveal style="--delay:0">
+          <span class="fact__val nums">412 KiB</span>
+          <span class="fact__label">Firmware binary before UF2 conversion</span>
+        </div>
+        <div class="fact" data-reveal style="--delay:1">
+          <span class="fact__val nums">6,144 B</span>
+          <span class="fact__label">Max ML-KEM BLE frame</span>
+        </div>
+        <div class="fact" data-reveal style="--delay:2">
+          <span class="fact__val nums">4 peers</span>
+          <span class="fact__label">Pinned in flash storage</span>
+        </div>
+        <div class="fact" data-reveal style="--delay:3">
+          <span class="fact__val nums">20 s</span>
+          <span class="fact__label">Idle BLE slot release</span>
+        </div>
+      </div>
+
+      <div class="intro-plate">
+        <p class="intro-plate__aside" data-reveal style="--delay:0">
+          Built around a bare Pro Micro you drop onto a desk beside your laptop—never waiting on custom hardware revisions.
+        </p>
+        <figure class="intro-plate__figure shutter" data-reveal>
+          <img
+            src="assets/labyrinthine-circuit-board-lines-flickr-quapan.jpg"
+            width="1273"
+            height="927"
+            loading="lazy"
+            decoding="async"
+            alt="Close-up of copper circuit board traces and solder balls routed across a deep green substrate">
+        </figure>
+      </div>
+    </section>
+
+    <!-- 2. HOW IT WORKS: Drag row of moments + Live Wire & Auth Simulator -->
+    <section class="how" id="how-it-works">
+      <div class="wrap">
+        <div class="how-header">
+          <h2 class="how-title" data-reveal>How a login moves</h2>
+          <div class="how-arrows" aria-label="Scroll workflow steps">
+            <button type="button" class="sq-btn" data-drag-prev aria-label="Previous step">&larr;</button>
+            <button type="button" class="sq-btn" data-drag-next aria-label="Next step">&rarr;</button>
+          </div>
+        </div>
+        <div class="how-progress" aria-hidden="true">
+          <div class="how-progress__fill" data-drag-bar></div>
+        </div>
+      </div>
+
+      <div class="drag-row" data-drag-row tabindex="0" role="region" aria-label="Protocol steps. Use left or right arrow keys to explore.">
+        <article class="moment" data-reveal style="--delay:0">
+          <h3 class="moment__title">Browser asks host</h3>
+          <p class="moment__copy">Chrome or Firefox hands rpIdHash and clientDataHash to the virtual /dev/uhid security key.</p>
+          <div class="moment__spacer" style="--gap: 48px; --gap-sm: 24px"></div>
+          <div class="moment__img shutter" data-reveal>
+            <img src="assets/em-em-microelectronic-die-h1053s001s-2.jpg" width="1920" height="2433" loading="lazy" decoding="async" alt="Photomicrograph of a CMOS integrated circuit silicon die showing dense logic routing">
+          </div>
+        </article>
+
+        <article class="moment" data-reveal style="--delay:1">
+          <h3 class="moment__title">Daemon checks you</h3>
+          <p class="moment__copy">opensk-bled verifies SO_PEERCRED and requests Polkit auth_self fingerprint or OS password check.</p>
+          <div class="moment__spacer" style="--gap: 88px; --gap-sm: 44px"></div>
+          <div class="moment__img shutter" data-reveal>
+            <img src="assets/machine-places-components-on-a-circuit-board.jpg" width="1920" height="2886" loading="lazy" decoding="async" alt="Pick-and-place nozzle mounting surface-mount silicon packages onto a green printed circuit board">
+          </div>
+        </article>
+
+        <article class="moment" data-reveal style="--delay:2">
+          <h3 class="moment__title">Radio wakes fast</h3>
+          <p class="moment__copy">The daemon reconnects cleanly over GATT RX and TX without leaking stale BlueZ notify handles.</p>
+          <div class="moment__spacer" style="--gap: 36px; --gap-sm: 20px"></div>
+          <div class="moment__img shutter" data-reveal>
+            <img src="assets/realtek-rtl8201bl-02.jpg" width="1920" height="2881" loading="lazy" decoding="async" alt="Macro of a black quad flat package chip and metallic quartz crystal oscillator on copper traces">
+          </div>
+        </article>
+
+        <article class="moment" data-reveal style="--delay:3">
+          <h3 class="moment__title">Noise_XXhfs authenticates</h3>
+          <p class="moment__copy">Mutual X25519 plus ML-KEM-768 handshake proves your pinned peer key before decrypting RPC.</p>
+          <div class="moment__spacer" style="--gap: 96px; --gap-sm: 48px"></div>
+          <div class="moment__img shutter" data-reveal>
+            <img src="assets/linear-ccd-macro-shot-with-black-background.png" width="1920" height="4268" loading="lazy" decoding="async" alt="Macro of gold bond wires connecting a narrow silicon sensor die to contact pads">
+          </div>
+        </article>
+
+        <article class="moment" data-reveal style="--delay:0">
+          <h3 class="moment__title">Silicon signs locally</h3>
+          <p class="moment__copy">core-fsm validates PIN and UV flags, signs with ES256 or ML-DSA-44, and blinks P0.15.</p>
+          <div class="moment__spacer" style="--gap: 56px; --gap-sm: 28px"></div>
+          <div class="moment__img shutter" data-reveal>
+            <img src="assets/circuit-board.jpg" width="1920" height="1280" loading="lazy" decoding="async" alt="Macro view of green solder-mask surface-mount resistors, capacitors, and integrated circuits">
+          </div>
+        </article>
+
+        <article class="moment" data-reveal style="--delay:1">
+          <h3 class="moment__title">Connection released</h3>
+          <p class="moment__copy">Twenty idle seconds later, the Pro Micro drops BLE so your phone can take its turn.</p>
+          <div class="moment__spacer" style="--gap: 40px; --gap-sm: 22px"></div>
+          <div class="moment__img shutter" data-reveal>
+            <img src="assets/labyrinthine-circuit-board-lines-flickr-quapan.jpg" width="1273" height="927" loading="lazy" decoding="async" alt="Close-up of copper traces and through-hole vias on a green circuit board">
+          </div>
+        </article>
+      </div>
+
+      <!-- The One Live Thing: Wire & Auth Simulator -->
+      <div class="wrap">
+        <div class="sim-panel" id="simulator" data-reveal>
+          <div class="sim-controls">
+            <div><h3 class="sim-heading">Approval simulator</h3><p>Illustration only. No device connected. Assumes user verification is required.</p></div>
+            <div>
+              <span class="sim-label">Choose an operation</span>
+              <div class="sim-group" role="group" aria-label="NoiseKey operation">
+                <button type="button" class="sim-choice" data-sim-op="es256" aria-pressed="true">Passkey Login (ES256)</button>
+                <button type="button" class="sim-choice" data-sim-op="mldsa" aria-pressed="false">Post-Quantum Passkey (ML-DSA-44)</button>
+                <button type="button" class="sim-choice" data-sim-op="totp" aria-pressed="false">Hardware TOTP (RFC 6238)</button>
+                <button type="button" class="sim-choice" data-sim-op="spake" aria-pressed="false">BLE Pairing (80-bit SPAKE2+ QR)</button>
+              </div>
+            </div>
+            <div data-host-policy>
+              <span class="sim-label">Approval on the host</span>
+              <div class="sim-group" role="group" aria-label="Host gate state">
+                <button type="button" class="sim-choice" data-sim-gate="ok" aria-pressed="true">Approved and verified</button>
+                <button type="button" class="sim-choice" data-sim-gate="unpinned" aria-pressed="false">Unpaired host</button>
+                <button type="button" class="sim-choice" data-sim-gate="nopresence" aria-pressed="false">No approval</button>
+                <button type="button" class="sim-choice" data-sim-gate="nouv" aria-pressed="false">Not verified</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sim-output" aria-live="polite" aria-atomic="true">
+            <div class="verdict-rail">
+              <svg viewBox="0 0 180 26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="5" cy="13" r="4"/><path d="M10 13H55L65 3H98L118 23H140L150 13H170"/>
+                <circle cx="175" cy="13" r="4" fill="currentColor"/>
+              </svg>
+              <span id="sim-state">Allowed</span>
+            </div>
+            <div>
+              <p class="sim-verdict" id="sim-verdict">BleAuthDecision::Allow — signed over Noise_XXhfs</p>
+              <p class="sim-summary" id="sim-summary">
+                ES256 assertion fits cleanly inside one 247 B ATT chunk after Polkit approval; private key stays inside nRF52840 flash.
+              </p>
+            </div>
+            <dl class="sim-metrics">
+              <div class="sim-metric">
+                <dt>Example payload</dt>
+                <dd id="sim-bytes">164 B / 6,144 B cap</dd>
+              </div>
+              <div class="sim-metric">
+                <dt>Illustrative frames</dt>
+                <dd id="sim-chunks">1 RX + 1 TX frame</dd>
+              </div>
+              <div class="sim-metric">
+                <dt>Host session</dt>
+                <dd id="sim-noise">Pinned peer verified</dd>
+              </div>
+              <div class="sim-metric">
+                <dt>Policy check</dt>
+                <dd id="sim-led">1 brief flash · releases in 20 s</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="sim-static" tabindex="0" role="region" aria-label="Illustrative operation sizes"><h3>Approval simulator • example data</h3>
+            <table class="sim-fallback">
+              <thead>
+                <tr><th>Operation</th><th>Payload</th><th>MTU 247 B Chunks</th><th>Gate</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Passkey Login (ES256)</td><td>164 B</td><td>1 RX + 1 TX</td><td>Pinned Noise + Presence + UV</td></tr>
+                <tr><td>Post-Quantum Passkey (ML-DSA-44)</td><td>3,712 B</td><td>1 RX + 16 TX</td><td>Pinned Noise + Presence + UV</td></tr>
+                <tr><td>Hardware TOTP (RFC 6238)</td><td>64 B</td><td>1 RX + 1 TX</td><td>Pinned Noise + Presence + UV</td></tr>
+                <tr><td>BLE Pairing (80-bit SPAKE2+ QR)</td><td>1,420 B</td><td>6 RX + 6 TX</td><td>Single-use PAKE (5 min TTL)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. SHOWCASE: Output slips & real NoiseKey Hub fragments -->
+    <section class="showcase" id="showcase">
+      <img
+        class="showcase__bg"
+        src="assets/machine-places-components-on-a-circuit-board.jpg"
+        width="1920"
+        height="2886"
+        loading="lazy"
+        decoding="async"
+        alt="Reference photograph: manufacturing equipment above a circuit board">
+
+      <div class="showcase__scrim" data-reveal>
+        <h2 class="showcase__heading">NoiseKey Hub</h2>
+        <p>
+          Manage your key, check the daemon and see when codes expire. These sample screens illustrate the Linux desktop companion, not a live connection.
+        </p>
+      </div>
+
+      <div class="slips">
+        <div data-ui style="--h: 270px; --tilt: -1.4deg;">
+          <div class="ui-title">
+            <span>Daemon &amp; Runtime</span>
+            <span class="ui-pill">Key Ready</span>
+          </div>
+          <div class="ui-tile">
+            <div class="ui-k">VIRTUAL FIDO2 BUS</div>
+            <div class="ui-v">/dev/uhid Active</div>
+          </div>
+          <div class="ui-tile">
+            <div class="ui-k">SECRET KEYSTORE</div>
+            <div class="ui-v">os-keyring · Polkit</div>
+          </div>
+        </div>
+
+        <article class="slip" style="--h: 235px; --tilt: 0deg;">
+          <h3 class="slip__head">GetInfo (0x01)</h3>
+          <div class="slip__chars" aria-hidden="true">--------------------------------</div>
+          <ul class="slip__lines nums">
+            <li>Firmware: v1.2 Pro Micro</li>
+            <li>DID: 176b8829</li>
+            <li>Algs: -7, -8, -48</li>
+            <li>PIN retries: 8 / 8</li>
+            <li>Paired peers: 1 / 4</li>
+          </ul>
+        </article>
+
+        <div data-ui style="--h: 310px; --tilt: 1.5deg;">
+          <div class="ui-title">
+            <span>Passkeys &amp; PQ</span>
+            <span class="ui-pill ui-pill--pq">COSE -48</span>
+          </div>
+          <div class="ui-tile">
+            <div class="ui-k">opensk-pq.example · ML-DSA-44</div>
+            <div class="ui-v">credProtect: UvRequired</div>
+          </div>
+          <div class="ui-tile">
+            <div class="ui-k">RFC 6238 TOTP WINDOW</div>
+            <div class="ui-v">482 910 · 19 s left</div>
+            <div class="ui-meter"><span></span></div>
+          </div>
+        </div>
+
+        <article class="slip" style="--h: 255px; --tilt: 0deg;">
+          <h3 class="slip__head">Pinned Peers (1 / 4)</h3>
+          <div class="slip__chars" aria-hidden="true">--------------------------------</div>
+          <ul class="slip__lines">
+            <li>Workstation Active Hub</li>
+            <li>X25519 fp: 3f7a:70fb:8f08</li>
+            <li>Storage: GNOME Keyring</li>
+            <li>BLE idle release: 20 s</li>
+            <li>3 flash slots free</li>
+          </ul>
+        </article>
+
+        <article class="slip" style="--h: 290px; --tilt: -1.1deg;">
+          <h3 class="slip__head">SPAKE2+ QR (5 min)</h3>
+          <div class="slip__chars" aria-hidden="true">--------------------------------</div>
+          <ul class="slip__lines">
+            <li>Entropy: 80-bit single use</li>
+            <li>URI: opensk-pair://ble</li>
+            <li>Discovery: 4-byte DID</li>
+            <li>CoreBluetooth safe</li>
+            <li>Pins static ML-KEM peer</li>
+          </ul>
+        </article>
+
+        <article class="slip" style="--h: 225px; --tilt: 0deg;">
+          <h3 class="slip__head">Tier-2 AEAD Backup</h3>
+          <div class="slip__chars" aria-hidden="true">--------------------------------</div>
+          <ul class="slip__lines">
+            <li>Cipher: ChaCha20-Poly1305</li>
+            <li>Root: 24-word BIP39 seed</li>
+            <li>Write mode: 0600 atomic</li>
+            <li>Restores TOTP + passkeys</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- 4. FEATURES: Capabilities as a menu (sheet on --field-1 green) -->
+    <section class="features-field" id="features">
+      <div class="menu-sheet" data-reveal>
+        <h2 class="menu-sheet__title">Full specification</h2>
+
+        <div class="menu-group">
+          <h3 class="menu-group__head">Radio &amp; Cryptography</h3>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">Noise_XXhfs session</span>
+              <span class="menu-item__val">X25519 + ML-KEM-768</span>
+            </div>
+            <p class="menu-item__desc">Mutual static peer authentication over a single BLE GATT service.</p>
+          </div>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">Max BLE reassembly</span>
+              <span class="menu-item__val">6,144 B</span>
+            </div>
+            <p class="menu-item__desc">Comfortably carries 3.7 KB FIPS 204 ML-DSA-44 payloads over 247–512 B ATT MTU frames.</p>
+          </div>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">FIDO2 signing algorithms</span>
+              <span class="menu-item__val">ES256, Ed25519, ML-DSA-44</span>
+            </div>
+            <p class="menu-item__desc">COSE -7, -8, and -48 executed sequentially inside the nRF52840 worker.</p>
+          </div>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">Hardware authenticator</span>
+              <span class="menu-item__val">RFC 6238 / 4226</span>
+            </div>
+            <p class="menu-item__desc">TOTP and HOTP secrets remain sealed inside hardware flash.</p>
+          </div>
+        </div>
+
+        <div class="menu-group">
+          <h3 class="menu-group__head">Hardware &amp; Storage</h3>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">Target silicon</span>
+              <span class="menu-item__val">nRF52840 Pro Micro</span>
+            </div>
+            <p class="menu-item__desc">Zero external wiring required; P0.15 LED signals activity.</p>
+          </div>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">KV flash store</span>
+              <span class="menu-item__val">104 KiB</span>
+            </div>
+            <p class="menu-item__desc">Wear-leveled sequential-storage scheduled around BLE radio windows.</p>
+          </div>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">Compiled UF2 image</span>
+              <span class="menu-item__val">824.5 KiB</span>
+            </div>
+            <p class="menu-item__desc">Flashes over USB via drag-and-drop at base 0x00001000.</p>
+          </div>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">Pinned companion table</span>
+              <span class="menu-item__val">4 hosts</span>
+            </div>
+            <p class="menu-item__desc">Primary pairing via USB TOFU or 80-bit single-use BLE SPAKE2+ QR.</p>
+          </div>
+        </div>
+
+        <div class="menu-group">
+          <h3 class="menu-group__head">Companion &amp; Linux Bridge</h3>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">Virtual CTAPHID device</span>
+              <span class="menu-item__val">/dev/uhid</span>
+            </div>
+            <p class="menu-item__desc">Works directly in Chrome, Firefox, ssh-sk, and pam_u2f.</p>
+          </div>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">Socket &amp; OS gate</span>
+              <span class="menu-item__val">0600 + SO_PEERCRED</span>
+            </div>
+            <p class="menu-item__desc">Polkit auth_self prompts for fingerprint or OS password; idle BLE releases in 20 s.</p>
+          </div>
+          <div class="menu-item">
+            <div class="menu-item__top">
+              <span class="menu-item__name">Encrypted snapshot</span>
+              <span class="menu-item__val">ChaCha20-Poly1305</span>
+            </div>
+            <p class="menu-item__desc">24-word BIP39 seed protects atomic mode 0600 state backups across boards.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. PROOF: Printed Lean 4 theorem & honest security boundary -->
+    <section class="proof-section" id="proof">
+      <div class="proof-card" data-reveal>
+        <h2 class="proof-card__title">What the model proves</h2>
+        <div class="proof-card__plate shutter" data-reveal>
+          <img
+            src="assets/em-em-microelectronic-die-h1053s001s-2.jpg"
+            width="1920"
+            height="2433"
+            loading="lazy"
+            decoding="async"
+            alt="Microscopic silicon die architecture used as the proof plate for NoiseKey hardware boundaries">
+        </div>
+        <p class="proof-clauses">
+          Pinned peer &middot;&nbsp;Authenticated Noise session &middot;&nbsp;Host presence &middot;&nbsp;UV policy<br>This Lean proof covers the authorization model, not the entire implementation.
+        </p>
+        <pre class="proof-code"><code>theorem ble_auth_requires_authenticated_session
+    (ctx : BleAuthContext)
+    (op : BleAuthOperation)
+    (hop : op = BleAuthOperation.createCredential ∨ op = BleAuthOperation.signAssertion)
+    (hallow : authorize_ble_op ctx op = BleAuthDecision.allow) :
+    ctx.peer_pinned = true ∧
+    ctx.session_authenticated = true ∧
+    presence_ok ctx = true ∧
+    ((ctx.always_uv = true ∨ ctx.cred_protect = CredProtectPolicy.uvRequired) →
+      ctx.uv_satisfied = true)</code></pre>
+      </div>
+
+      <div class="boundary-wrap" data-reveal>
+        <h3 class="boundary-heading">Documented security boundary</h3>
+        <table class="boundary-table">
+          <thead>
+            <tr>
+              <th>Guarantee or trade-off</th>
+              <th>Status in v1.2</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Private signing keys inside hardware</td>
+              <td>Private WebAuthn keys and TOTP secrets never leave the nRF52840.</td>
+            </tr>
+            <tr>
+              <td>Unpaired BLE scanners blocked</td>
+              <td>Noise_XXhfs rejects every host outside the 4-slot pinned flash table.</td>
+            </tr>
+            <tr>
+              <td>Buttonless host compromise limit</td>
+              <td>Without a hardware switch, a compromised paired host OS can request signatures within BLE range.</td>
+            </tr>
+            <tr>
+              <td>UF2 bootloader physical threat</td>
+              <td>Stock Adafruit UF2 leaves APPROTECT unlocked for flashing; lock SWD before unattended deployment.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6. FAQ & Quick Start: Answers as reading text -->
+    <section class="faq-section wrap" id="faq">
+      <div class="grid">
+        <h2 class="faq-heading" data-reveal>Open questions</h2>
+
+        <div class="faq-columns">
+          <p class="faq-item" data-reveal style="--delay:0">
+            <strong>Why ship without a physical button?</strong> Bare nRF52840 Pro Micro boards only carry a reset button. Routing user approval through your paired Companion Host lets you start with unmodified off-the-shelf silicon.
+          </p>
+          <p class="faq-item" data-reveal style="--delay:1">
+            <strong>How do laptop and phone share one BLE slot?</strong> opensk-bled releases the BLE connection automatically after 20 seconds of inactivity instead of squatting forever, letting mobile and desktop share the board cleanly.
+          </p>
+          <p class="faq-item" data-reveal style="--delay:0">
+            <strong>Why does pairing avoid BLE MAC addresses?</strong> Apple CoreBluetooth hides hardware MAC addresses from applications. NoiseKey advertises a 4-byte Device ID inside manufacturer data so discovery stays identical across Linux and mobile.
+          </p>
+          <p class="faq-item" data-reveal style="--delay:1">
+            <strong>How does ML-DSA-44 fit over Bluetooth Low Energy?</strong> Both directions fragment frames up to 6,144 bytes across 247 to 512 byte ATT MTU packets and deduplicate repeated BlueZ notifications cleanly.
+          </p>
+          <p class="faq-item" data-reveal style="--delay:0">
+            <strong>What happens if the host pairing file is copied?</strong> Host static keys live inside the OS secret keyring (org.freedesktop.secrets on Linux), leaving only metadata on disk.
+          </p>
+          <p class="faq-item" data-reveal style="--delay:1">
+            <strong>How do I recover onto a replacement Pro Micro?</strong> Export a mode 0600 ChaCha20-Poly1305 state snapshot and restore it onto another board provisioned with the same 24-word BIP39 seed.
+          </p>
+        </div>
+
+        <div class="install-block" data-reveal>
+          <h3 class="install-block__head">Build from source</h3>
+          <pre class="install-pre"><code>git clone https://github.com/JonyBepary/noisekey.git
+cd noisekey
+rustup target add thumbv7em-none-eabihf
+cargo test --workspace --exclude firmware-promicro
+cargo build --release -p opensk-bled -p companion-bridge
+cargo build --profile release-desktop -p companion-gui
+cargo build --release -p firmware-promicro --target thumbv7em-none-eabihf
+# Follow the repository guide for UF2 conversion, flashing and pairing.</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. CTA: The reply card (split on chocolate ink field) -->
+    <section class="cta-field wrap">
+      <div class="grid">
+        <p class="cta-aside" data-reveal>
+          Apache-2.0 source across firmware, Noise_XXhfs framing, Linux /dev/uhid daemon, and desktop Hub.
+        </p>
+        <div class="reply-card" data-reveal>
+          <h2 class="reply-card__title">Flash your board</h2>
+          <p class="reply-card__copy">
+            Clone the workspace, run the 21 unit tests, and pair your Pro Micro over USB in two minutes.
+          </p>
+          <a class="button reply-card__action" href="https://github.com/JonyBepary/noisekey">Get NoiseKey on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 8. FOOTER: The back of the card -->
+  <footer class="site-footer wrap">
+    <div class="postcard">
+      <div class="postcard__body">
+        <div>
+          <p class="postcard__wordmark">NoiseKey</p>
+          <p class="postcard__note">
+            Wireless post-quantum passkeys and hardware TOTP built on OpenSK CTAP2, Embassy, and pure Rust. The circuit and manufacturing photographs are credited references, not photos of Noise Key hardware. Some are cropped or dimmed in the layout; the bundled source images are unchanged.
+          </p>
+        </div>
+
+        <div class="postcard__right">
+          <div class="postcard__top-right">
+            <ul class="postcard__links">
+              <li><a class="link-plain" href="https://github.com/JonyBepary/noisekey">GitHub repository</a></li>
+              <li><a class="link-plain" href="https://github.com/JonyBepary/noisekey/blob/main/docs/SPEC.md">Architecture spec</a></li>
+              <li><a class="link-plain" href="https://github.com/JonyBepary/noisekey/blob/main/proofs/BleAuth.lean">Lean 4 BLE proof</a></li>
+              <li><a class="link-plain" href="https://github.com/JonyBepary/noisekey/blob/main/deploy/install-linux.sh">Linux install script</a></li>
+            </ul>
+            <div class="stamp">
+              <img
+                src="assets/realtek-rtl8201bl-02.jpg"
+                width="1920"
+                height="2881"
+                loading="lazy"
+                decoding="async"
+                alt="Postal stamp detail showing a quartz crystal oscillator and surface-mount silicon chip">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="credits">Pictures: <a href="https://commons.wikimedia.org/wiki/File:Circuit_Board_(260854457).jpeg">“Circuit Board”</a> by Tobias Hanf, <a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>, via Wikimedia Commons; <a href="https://commons.wikimedia.org/wiki/File:Labyrinthine_circuit_board_lines_-_Flickr_-_quapan.jpg">“Labyrinthine circuit board lines - Flickr - quapan”</a> by quapan, <a href="https://creativecommons.org/licenses/by/2.0">CC BY 2.0</a>, via Wikimedia Commons; <a href="https://commons.wikimedia.org/wiki/File:%CE%9Cem_EM_Microelectronic_die_H1053S001S_2.jpg">“Μem EM Microelectronic die H1053S001S 2”</a> by Phiarc, <a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a>, via Wikimedia Commons; <a href="https://commons.wikimedia.org/wiki/File:Realtek_RTL8201BL_-_02.jpg">“Realtek RTL8201BL - 02”</a> by Jakub T. Jankiewicz, <a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a>, via Wikimedia Commons; <a href="https://commons.wikimedia.org/wiki/File:Linear_CCD_macro_shot_with_black_background..png">“Linear CCD macro shot with black background.”</a> by MacroWorld21, <a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a>, via Wikimedia Commons; <a href="https://commons.wikimedia.org/wiki/File:Machine_places_components_on_a_circuit_board_during_manufacturing_in_a_factory_environment.jpg">“Machine places components on a circuit board during manufacturing in a factory environment”</a> by Shixart1985, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>, via Wikimedia Commons.</p>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
