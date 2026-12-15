@@ -1,8 +1,6 @@
 //! `HubApp`: pure-Rust `craft-libs` desktop Companion Hub implementing `ShellApp`.
 //!
-//! Styled with a WCAG AAA Sanzo Wada palette (Kuro-Sumi/Aizome Dark & Warm Washi/Kon-iro Light),
-//! official Lucide icons, recessed high-contrast inputs with eye-reveal toggles, offline hardware
-//! action gating, pinned-peer visibility, and COSE/credProtect passkey metadata.
+//! Native Noise Key UI, including connection states, hardware actions and local preferences.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -26,7 +24,7 @@ use craft_ui::shell::AppShell;
 use craft_ui::shell::app::ShellApp;
 use craft_ui::shell::embed::CloseDecision;
 use egui::{
-    Align, Color32, Context, CornerRadius, Frame, Layout, Margin, RichText, Stroke, TextureHandle,
+    Align, Color32, Context, CornerRadius, FontId, Frame, Layout, Margin, RichText, Stroke, TextureHandle,
     TextureOptions, Ui, Vec2, pos2, vec2,
 };
 use lucide_icons::Icon;
@@ -43,10 +41,21 @@ use crate::ui_kit::{
     ui_row_box, ui_segmented, ui_text_area, ui_text_input,
 };
 
+const PAIRING_WINDOW: Duration = Duration::from_secs(300);
+
+// The device saves digits and algorithm, but not the period. This UI always
+// requests 30-second codes; silently accepting 60-second URIs gives bad codes.
+fn parse_hub_account(uri: &str) -> anyhow::Result<companion_core::otpauth::OtpAuthAccount> {
+    let acc = parse_otpauth_uri(uri)?;
+    anyhow::ensure!(acc.period == 30, "The Hub supports only 30-second accounts");
+    companion_core::otpauth::check_enrollment(&acc.name, &acc.secret, acc.digits)?;
+    Ok(acc)
+}
+
 const SIDEBAR_WIDTH: f32 = 228.0;
-const TOPBAR_HEIGHT: f32 = 52.0;
-const CONTENT_MAX_WIDTH: f32 = 820.0;
-const OFFLINE_TIP: &str = "Connect your nRF52840 Pro Micro and click Retry to run hardware actions";
+const TOPBAR_HEIGHT: f32 = 58.0;
+const CONTENT_MAX_WIDTH: f32 = 980.0;
+const OFFLINE_TIP: &str = "Connect your security key and choose Reconnect.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -94,8 +103,8 @@ impl Tab {
         match self {
             Tab::Overview => "Overview",
             Tab::Authenticator => "Authenticator",
-            Tab::Passkeys => "Passkeys & PQ",
-            Tab::Pairing => "Pairing & QR",
+            Tab::Passkeys => "Passkeys",
+            Tab::Pairing => "Pairing",
             Tab::Recovery => "Recovery",
             Tab::Security => "Security",
         }
@@ -103,23 +112,23 @@ impl Tab {
 
     fn subtitle(self) -> &'static str {
         match self {
-            Tab::Overview => "Daemon health, nRF52840 telemetry, and privileged audit trail",
-            Tab::Authenticator => "RFC 6238 hardware TOTP codes computed on your nRF52840",
-            Tab::Passkeys => "CTAP 2.1 discoverable passkeys and FIPS 204 ML-DSA-44 self-test",
-            Tab::Pairing => "Pinned Noise_XXhfs peers, USB TOFU, and 80-bit BLE SPAKE2+ QR",
-            Tab::Recovery => "ChaCha20-Poly1305 Tier-2 backups and 24-word BIP39 seed management",
-            Tab::Security => "FIDO2 PIN, alwaysUv policy, theme, and clipboard hygiene",
+            Tab::Overview => "Check your connection and review recent approvals.",
+            Tab::Authenticator => "Get a one-time code or add an account to your key.",
+            Tab::Passkeys => "Inspect saved passkeys and test post-quantum signing.",
+            Tab::Pairing => "Connect this computer or pair another device.",
+            Tab::Recovery => "Manage encrypted backups and your recovery phrase.",
+            Tab::Security => "Control verification, appearance and clipboard privacy.",
         }
     }
 
     fn short_hint(self) -> &'static str {
         match self {
-            Tab::Overview => "Hardware & daemon",
-            Tab::Authenticator => "Hardware TOTP",
-            Tab::Passkeys => "CTAP 2.1 & ML-DSA",
-            Tab::Pairing => "Peers & SPAKE2+ QR",
-            Tab::Recovery => "AEAD & BIP39",
-            Tab::Security => "PIN & settings",
+            Tab::Overview => "Device health",
+            Tab::Authenticator => "One-time codes",
+            Tab::Passkeys => "Credentials & signing",
+            Tab::Pairing => "USB & Bluetooth",
+            Tab::Recovery => "Backups & seed",
+            Tab::Security => "PIN & preferences",
         }
     }
 }
@@ -168,6 +177,7 @@ pub struct HubApp {
     clipboard_clear_at: Option<Instant>,
 
     active_tab: Tab,
+    page_entered: Instant,
     syncing: bool,
 
     // Live state from opensk-bled + local non-secret pairing metadata
@@ -181,6 +191,8 @@ pub struct HubApp {
     // Authenticator (OATH)
     oath_accounts: Vec<OathItem>,
     otpauth_uri_input: String,
+    otpauth_uri_visible: bool,
+    oath_load_error: Option<String>,
     manual_oath_name: String,
     manual_oath_secret: String,
     manual_oath_secret_visible: bool,
@@ -191,7 +203,7 @@ pub struct HubApp {
     passkey_pin_visible: bool,
     passkey_inventory: Option<PasskeyInventory>,
     pq_rp_input: String,
-    pq_last_result: Option<String>,
+    pq_last_result: Option<(String, bool)>,
 
     // Pairing & SPAKE2+ QR
     spake2_code: Option<String>,
@@ -215,6 +227,7 @@ pub struct HubApp {
     uv_pin_input: String,
     uv_pin_visible: bool,
 
+    pending_change: Option<(String, BackendCmd)>,
     quit_requested: bool,
     capture: Option<ScreenshotRun>,
 }
@@ -279,7 +292,8 @@ impl HubApp {
             dialogs,
             clipboard,
             clipboard_clear_at: None,
-            syncing: false,
+            page_entered: Instant::now(),
+            syncing: true,
             status: None,
             dongle: None,
             pin_info: None,
@@ -288,6 +302,8 @@ impl HubApp {
             local_peer_fp: load_local_peer_fingerprint(),
             oath_accounts: Vec::new(),
             otpauth_uri_input: String::new(),
+            otpauth_uri_visible: false,
+            oath_load_error: None,
             manual_oath_name: String::new(),
             manual_oath_secret: String::new(),
             manual_oath_secret_visible: false,
@@ -313,6 +329,7 @@ impl HubApp {
             pin_confirm_visible: false,
             uv_pin_input: String::new(),
             uv_pin_visible: false,
+            pending_change: None,
             quit_requested: false,
             capture,
         }
@@ -407,7 +424,10 @@ impl HubApp {
 
     fn copy_plain(&mut self, text: &str, label: &str) {
         match self.clipboard.write_text(text) {
-            Ok(_) => self.post_toast(false, format!("Copied {label}")),
+            Ok(_) => {
+                self.clipboard_clear_at = None;
+                self.post_toast(false, format!("Copied {label}"));
+            }
             Err(e) => self.post_toast(true, format!("Clipboard write failed: {e}")),
         }
     }
@@ -423,9 +443,39 @@ impl HubApp {
         }
     }
 
+    fn clear_pairing(&mut self) {
+        self.spake2_armed_at = None;
+        self.spake2_code = None;
+        self.spake2_uri = None;
+        self.spake2_qr_tex = None;
+    }
+
+    fn clear_device_state(&mut self) {
+        self.clear_pairing();
+        self.dongle = None;
+        self.pin_info = None;
+        self.oath_accounts.clear();
+        self.oath_load_error = None;
+        self.passkey_inventory = None;
+        self.pq_last_result = None;
+        self.confirm_restore_seed = false;
+        self.pending_change = None;
+        self.pin_old_input.clear();
+        self.pin_new_input.clear();
+        self.pin_confirm_input.clear();
+        self.uv_pin_input.clear();
+        self.passkey_pin_input.clear();
+    }
+
     fn drain_backend_events(&mut self) {
         for ev in self.backend.poll() {
             match ev {
+                BackendEvent::OverviewFailed(reason) => {
+                    self.clear_device_state();
+                    self.status = None;
+                    self.audit.clear();
+                    self.overview_warning = Some(reason);
+                }
                 BackendEvent::OverviewLoaded {
                     status,
                     dongle,
@@ -434,6 +484,9 @@ impl HubApp {
                     warning,
                 } => {
                     let came_online = dongle.is_some();
+                    if !came_online || self.dongle.as_ref().map(|d| d.did) != dongle.as_ref().map(|d| d.did) {
+                        self.clear_device_state();
+                    }
                     self.status = Some(status);
                     self.dongle = dongle;
                     self.pin_info = pin;
@@ -444,7 +497,15 @@ impl HubApp {
                         self.backend.send(BackendCmd::RefreshOathList);
                     }
                 }
+                BackendEvent::OathListFailed(reason) => {
+                    self.oath_accounts.clear();
+                    self.oath_load_error = Some(format!("Accounts unavailable: {reason}. Try Refresh."));
+                }
                 BackendEvent::OathListLoaded(items) => {
+                    if self.dongle.is_none() {
+                        continue;
+                    }
+                    self.oath_load_error = None;
                     self.oath_accounts = items;
                 }
                 BackendEvent::OathCodeReady { name, code, step } => {
@@ -456,10 +517,14 @@ impl HubApp {
                 BackendEvent::PasskeysLoaded(inv) => {
                     self.passkey_inventory = Some(inv);
                 }
-                BackendEvent::PqTestFinished(res) => {
-                    self.pq_last_result = Some(res);
+                BackendEvent::PqTestFinished { message, verified } => {
+                    self.pq_last_result = Some((message, verified));
                 }
                 BackendEvent::Spake2Armed { code, uri } => {
+                    self.clear_pairing();
+                    if self.dongle.is_none() {
+                        continue;
+                    }
                     self.spake2_code = Some(code);
                     self.spake2_armed_at = Some(Instant::now());
                     match render_qr_color_image(&uri) {
@@ -492,20 +557,13 @@ impl HubApp {
                     if let Some(path) = paths.into_iter().next() {
                         match decode_qr_from_image(&path) {
                             Ok(uri) => {
-                                self.otpauth_uri_input = uri.clone();
-                                match parse_otpauth_uri(&uri) {
+                                match parse_hub_account(&uri) {
                                     Ok(acc) => {
-                                        self.backend.send(BackendCmd::AddOath {
-                                            name: acc.name,
-                                            secret: acc.secret,
-                                            digits: acc.digits,
-                                            sha256: acc.sha256,
-                                        });
+                                        self.otpauth_uri_visible = false;
+                                        self.otpauth_uri_input = uri;
+                                        self.post_toast(false, format!("Read {}. Review it, then select Enroll.", acc.name));
                                     }
-                                    Err(e) => self.post_toast(
-                                        true,
-                                        format!("QR decoded but not valid otpauth://: {e:#}"),
-                                    ),
+                                    Err(e) => self.post_toast(true, format!("Cannot import QR: {e:#}")),
                                 }
                             }
                             Err(e) => self.post_toast(true, format!("{e:#}")),
@@ -517,10 +575,19 @@ impl HubApp {
                 }
                 (DialogAction::ImportTier2Backup, Answer::Paths(paths)) => {
                     if let Some(path) = paths.into_iter().next() {
-                        self.backend.send(BackendCmd::ImportBackupFromPath { path });
+                        self.pending_change = Some((
+                            format!("Restore {} to this key? This can replace data already on it.", path.display()),
+                            BackendCmd::ImportBackupFromPath { path },
+                        ));
                     }
                 }
                 (DialogAction::ExportSpake2QrPng { uri }, Answer::Saved { path, .. }) => {
+                    if self.spake2_uri.as_deref() != Some(uri.as_str())
+                        || !self.spake2_armed_at.is_some_and(|t| t.elapsed() < PAIRING_WINDOW)
+                    {
+                        self.post_toast(true, "Pairing code expired or replaced. Generate a new code.");
+                        continue;
+                    }
                     match export_qr_png(&uri, &path) {
                         Ok(()) => self.post_toast(
                             false,
@@ -541,11 +608,10 @@ impl HubApp {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
 
-            paint_icon_well(ui, Icon::ShieldCheck, Color32::WHITE, p.accent_btn, 28.0, 15.5);
+            crate::brand::mark(ui, p);
             ui.label(
-                RichText::new("NoiseKey Hub")
-                    .size(14.5)
-                    .strong()
+                RichText::new(crate::TITLE)
+                    .size(19.0)
                     .color(p.text_primary),
             );
             if let Some(d) = &self.dongle {
@@ -557,7 +623,11 @@ impl HubApp {
                     &format!("nRF52840 v{}.{}", d.fw_major, d.fw_minor),
                 );
             } else {
-                ui_pill(ui, p, ChipTone::Warn, Some(Icon::ShieldOff), "Key Offline");
+                if self.syncing {
+                    ui_pill(ui, p, ChipTone::Info, Some(Icon::RefreshCw), "Checking key");
+                } else {
+                    ui_pill(ui, p, ChipTone::Warn, Some(Icon::ShieldOff), "Key unavailable");
+                }
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -569,12 +639,14 @@ impl HubApp {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }
-                let refresh_lbl = if self.dongle.is_some() {
+                let refresh_lbl = if self.syncing {
+                    "Working…"
+                } else if self.dongle.is_some() {
                     "Refresh"
                 } else {
-                    "Retry"
+                    "Reconnect"
                 };
-                if ui_button(ui, p, BtnKind::Secondary, Some(Icon::RefreshCw), refresh_lbl) {
+                if ui_button_enabled(ui, p, BtnKind::Secondary, Some(Icon::RefreshCw), refresh_lbl, !self.syncing, None) {
                     self.backend.send(BackendCmd::RefreshOverview);
                 }
                 if let Some(clear_at) = self.clipboard_clear_at {
@@ -593,6 +665,15 @@ impl HubApp {
         });
     }
 
+    fn select_tab(&mut self, tab: Tab) {
+        if self.active_tab != tab {
+            self.page_entered = Instant::now();
+            self.active_tab = tab;
+            self.prefs.active_tab = tab as u8;
+            self.settings.update(|s| s.active_tab = tab as u8);
+        }
+    }
+
     fn render_sidebar(&mut self, ui: &mut Ui, p: Palette) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
@@ -600,9 +681,9 @@ impl HubApp {
             ui.horizontal(|ui| {
                 ui.add_space(8.0);
                 ui.label(
-                    RichText::new("NAVIGATION")
-                        .size(10.5)
-                        .strong()
+                    RichText::new("WORKSPACE")
+                        .font(FontId::monospace(10.5))
+                        .extra_letter_spacing(1.0)
                         .color(p.text_muted),
                 );
             });
@@ -610,21 +691,20 @@ impl HubApp {
 
             for tab in Tab::ALL {
                 let active = self.active_tab == tab;
-                if ui_nav_item(ui, p, active, tab.icon(), tab.label(), tab.short_hint()) {
-                    self.active_tab = tab;
-                    self.prefs.active_tab = tab as u8;
-                    self.settings.update(|s| s.active_tab = tab as u8);
+                if ui_nav_item(ui, p, active, tab.icon(), tab.label(), tab.short_hint(), self.prefs.reduce_motion) {
+                    self.select_tab(tab);
                 }
             }
         });
 
         // Bottom-pinned compact hardware status card (carries passive sync indicator instead of topbar!)
-        let push = (ui.available_height() - 74.0).max(12.0);
+        if ui.available_height() < 72.0 { return; }
+        let push = (ui.available_height() - 74.0).max(4.0);
         ui.add_space(push);
         Frame::new()
             .fill(p.card_subtle)
             .stroke(Stroke::new(1.0, p.border_subtle))
-            .corner_radius(CornerRadius::same(10))
+            .corner_radius(CornerRadius::ZERO)
             .inner_margin(Margin::symmetric(12, 11))
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
@@ -651,13 +731,16 @@ impl HubApp {
                         } else {
                             "Waiting for Key"
                         },
-                        "nRF52840 not in range".to_string(),
+                        "Key status unavailable".to_string(),
+                    ),
+                    (None, _) if self.syncing => (
+                        p.info, Icon::RefreshCw, "Checking service", "Contacting daemon".into(),
                     ),
                     (None, _) => (
-                        p.bad,
+                        p.warn,
                         Icon::ShieldAlert,
-                        "Daemon Offline",
-                        "opensk-bled disconnected".to_string(),
+                        "Service unavailable",
+                        "Check opensk-bled".to_string(),
                     ),
                 };
 
@@ -694,7 +777,7 @@ impl HubApp {
         let topbar_rect =
             egui::Rect::from_min_max(full.min, pos2(full.max.x, full.min.y + TOPBAR_HEIGHT));
         let body_top = topbar_rect.max.y;
-        let sidebar_w = SIDEBAR_WIDTH.min((full.width() * 0.34).max(180.0));
+        let sidebar_w = if full.width() < 860.0 { 212.0 } else { SIDEBAR_WIDTH };
         let sidebar_rect = egui::Rect::from_min_max(
             pos2(full.min.x, body_top),
             pos2(full.min.x + sidebar_w, full.max.y),
@@ -742,60 +825,123 @@ impl HubApp {
 
         ui.scope_builder(
             egui::UiBuilder::new()
-                .id_salt("opensk_hub_content")
+                .id_salt(("opensk_hub_content", self.active_tab as u8))
                 .max_rect(content_rect),
             |ui| {
                 ui.set_clip_rect(content_rect);
                 egui::ScrollArea::vertical()
-                    .id_salt("hub_content_scroll")
+                    .id_salt(("hub_content_scroll", self.active_tab as u8))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        Frame::new()
-                            .inner_margin(Margin::symmetric(28, 22))
-                            .show(ui, |ui| {
-                                let max_w = ui.available_width().min(CONTENT_MAX_WIDTH);
-                                ui.set_max_width(max_w);
-                                ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
+                        let inset = if ui.available_width() < 700.0 { 14 } else { 28 };
+                        let extra = ((ui.available_width() - CONTENT_MAX_WIDTH) * 0.5 - inset as f32).max(0.0);
+                        let body = ui.available_rect_before_wrap().shrink2(vec2(extra, 0.0));
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+                            Frame::new()
+                                .inner_margin(Margin::symmetric(inset, 22))
+                                .show(ui, |ui| {
+                                    let max_w = ui.available_width().min(CONTENT_MAX_WIDTH);
+                                    ui.set_max_width(max_w);
+                                    ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
 
-                                ui_page_header(
-                                    ui,
-                                    p,
-                                    self.active_tab.icon(),
-                                    self.active_tab.label(),
-                                    self.active_tab.subtitle(),
-                                );
+                                    let progress = if self.prefs.reduce_motion || self.capture.is_some()
+                                        || self.active_tab != Tab::Overview {
+                                        1.0
+                                    } else {
+                                        (self.page_entered.elapsed().as_secs_f32() / 0.24).min(1.0)
+                                    };
+                                    if progress < 1.0 {
+                                        ui.ctx().request_repaint();
+                                    }
+                                    ui_page_header(
+                                        ui,
+                                        p,
+                                        self.active_tab.label(),
+                                        self.active_tab.subtitle(),
+                                        progress,
+                                        self.active_tab.icon(),
+                                    );
 
-                                match self.active_tab {
-                                    Tab::Overview => self.ui_overview(ui, p),
-                                    Tab::Authenticator => self.ui_authenticator(ui, p),
-                                    Tab::Passkeys => self.ui_passkeys(ui, p),
-                                    Tab::Pairing => self.ui_pairing(ui, p),
-                                    Tab::Recovery => self.ui_recovery(ui, p),
-                                    Tab::Security => self.ui_security(ui, p),
-                                }
+                                    match self.active_tab {
+                                        Tab::Overview => self.ui_overview(ui, p),
+                                        Tab::Authenticator => self.ui_authenticator(ui, p),
+                                        Tab::Passkeys => self.ui_passkeys(ui, p),
+                                        Tab::Pairing => self.ui_pairing(ui, p),
+                                        Tab::Recovery => self.ui_recovery(ui, p),
+                                        Tab::Security => self.ui_security(ui, p),
+                                    }
 
-                                ui.add_space(20.0);
-                            });
+                                    ui.add_space(20.0);
+                                });
+                        });
                     });
             },
         );
     }
 
-    fn ui_overview(&mut self, ui: &mut Ui, p: Palette) {
-        if let Some(warn) = self.overview_warning.clone() {
-            if ui_banner(
-                ui,
-                p,
-                ChipTone::Warn,
-                Icon::TriangleAlert,
-                &warn,
-                None,
-                Some((Icon::RefreshCw, "Retry BLE")),
-            ) {
-                self.backend.send(BackendCmd::RefreshOverview);
-                self.backend.send(BackendCmd::RefreshOathList);
+    // An additional UI guard, never a substitute for the daemon's approval.
+    fn confirm_change(&mut self, ctx: &Context) {
+        let Some((message, _)) = self.pending_change.as_ref() else { return };
+        let p = Palette::for_mode(self.root_env.appearance(ctx).mode);
+        let mut cancel = false;
+        let mut apply = false;
+        let response = egui::Modal::new(egui::Id::unique("confirm_device_change"))
+            .frame(Frame::new().fill(p.card).stroke(Stroke::new(1.0, p.border)).corner_radius(2).inner_margin(24.0))
+            .show(ctx, |ui| {
+                ui.set_width(370.0);
+                ui.heading(RichText::new("Confirm change").color(p.text_primary));
+                ui.add_space(8.0);
+                ui.label(RichText::new(message).size(14.0).color(p.text_secondary));
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    cancel = ui_button(ui, p, BtnKind::Secondary, None, "Cancel");
+                    apply = ui_button_enabled(ui, p, BtnKind::Danger, None, "Confirm change",
+                        self.dongle.is_some() && !self.syncing, Some("Wait for a connected key."));
+                });
+            });
+        if cancel || response.should_close() {
+            self.pending_change = None;
+        } else if apply && let Some((_, cmd)) = self.pending_change.take() {
+            if matches!(&cmd, BackendCmd::DeletePasskey { .. } | BackendCmd::ImportBackupFromPath { .. }) {
+                self.passkey_inventory = None;
             }
-            ui.add_space(12.0);
+            self.backend.send(cmd);
+        }
+    }
+
+    fn ui_overview(&mut self, ui: &mut Ui, p: Palette) {
+        if self.dongle.is_none() {
+            let no_service = self.status.is_none();
+            let (icon, title, tip) = if self.syncing {
+                (Icon::RefreshCw, "Checking your connection", "Waiting for the desktop service and security key.")
+            } else if no_service {
+                (Icon::Monitor, "Connect to the desktop service",
+                    "Start opensk-ble-bridge.service and choose Reconnect. For a new key, pair this computer over USB.")
+            } else {
+                (Icon::Bluetooth, "Bring your key nearby",
+                    "Check that Bluetooth is on and the key has power, then choose Reconnect.")
+            };
+            ui_card(ui, p, icon, title, Some(tip), |ui| {
+                if !self.syncing {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui_button(ui, p, BtnKind::Primary, Some(Icon::RefreshCw), "Reconnect") {
+                            self.backend.send(BackendCmd::RefreshOverview);
+                        }
+                        if ui_button(ui, p, BtnKind::Secondary, Some(Icon::Usb), "Open pairing") {
+                            self.select_tab(Tab::Pairing);
+                        }
+                    });
+                    if let Some(reason) = &self.overview_warning {
+                        let visuals = ui.visuals_mut();
+                        visuals.widgets.inactive.fg_stroke.color = p.text_secondary;
+                        visuals.widgets.hovered.fg_stroke.color = p.accent_fg;
+                        ui.collapsing(RichText::new("Connection details").color(p.text_secondary), |ui| {
+                            ui.label(RichText::new(reason).color(p.text_secondary));
+                        });
+                    }
+                }
+            });
+            ui.add_space(6.0);
         }
 
         let polkit_ok = std::path::Path::new(POLKIT_POLICY_PATH).exists();
@@ -806,22 +952,26 @@ impl HubApp {
                 p,
                 ChipTone::Warn,
                 Icon::ShieldAlert,
-                "OS Auth is running in fallback mode. Install the Polkit policy for native fingerprint / password auth_self prompts:",
+                "Approval policy not found. Review the installer before running it from the project folder.",
                 Some(install_cmd),
-                Some((Icon::Copy, "Copy Install Cmd")),
+                Some((Icon::Copy, "Copy command")),
             ) {
                 self.copy_plain(install_cmd, "Polkit install command");
             }
             ui.add_space(12.0);
         }
 
-        // Card 1: Daemon & Runtime 2x2 Metric Tiles
+        if self.status.is_none() {
+            return;
+        }
+
+        // Metrics are snapshots from the most recent refresh.
         ui_card(
             ui,
             p,
             Icon::Activity,
-            "Daemon & Runtime",
-            Some("Live transport, kernel /dev/uhid bridge, and OS keystore status from opensk-bled"),
+            "Desktop service",
+            Some("Connection details at the last refresh"),
             |ui| {
                 if let Some(st) = &self.status {
                     let tile_w = ((ui.available_width() - 12.0) * 0.5).max(160.0);
@@ -898,7 +1048,7 @@ impl HubApp {
                                 &format!(
                                     "{}s • {}",
                                     st.idle_release_secs,
-                                    if polkit_ok { "Polkit" } else { "Fallback" }
+                                    if polkit_ok { "Policy present" } else { "No policy" }
                                 ),
                             );
                             ui.end_row();
@@ -909,7 +1059,7 @@ impl HubApp {
                         p,
                         ChipTone::Bad,
                         Icon::ShieldAlert,
-                        "opensk-bled is disconnected. Start opensk-ble-bridge.service and click Retry.",
+                        "opensk-bled is disconnected. Start opensk-ble-bridge.service and choose Reconnect.",
                         None,
                         None,
                     );
@@ -925,7 +1075,7 @@ impl HubApp {
             ui,
             p,
             Icon::Cpu,
-            "nRF52840 Pro Micro Hardware",
+            "Hardware details",
             Some("Firmware identity, cryptographic capabilities, and CTAP 2.1 PIN state"),
             |ui| {
                 if let Some(d) = &self.dongle {
@@ -1066,7 +1216,7 @@ impl HubApp {
                 } else {
                     ui.label(
                         RichText::new(
-                            "Power on or bring your paired nRF52840 Pro Micro into BLE range, then click Retry.",
+                            "Power on or bring your paired nRF52840 Pro Micro into BLE range, then choose Reconnect.",
                         )
                         .size(13.0)
                         .color(p.text_muted),
@@ -1085,8 +1235,8 @@ impl HubApp {
             ui,
             p,
             Icon::History,
-            "Recent Privileged IPC Audit Log",
-            Some("Latest 15 Tier-1 privileged requests authenticated via SO_PEERCRED"),
+            "Recent approvals",
+            Some("Up to 15 privileged requests, newest first"),
             |ui| {
                 if self.audit.is_empty() {
                     ui_row_box(ui, p, |ui| {
@@ -1097,7 +1247,7 @@ impl HubApp {
                                     .color(p.text_muted),
                             );
                             ui.label(
-                                RichText::new("No Tier-1 privileged requests logged yet.")
+                                RichText::new("No activity to display.")
                                     .size(12.5)
                                     .color(p.text_muted),
                             );
@@ -1163,52 +1313,35 @@ impl HubApp {
             p.accent_fg
         };
 
-        if !hw_online {
-            ui_banner(
-                ui,
-                p,
-                ChipTone::Warn,
-                Icon::ShieldOff,
-                "nRF52840 is currently offline — TOTP enrollment and hardware code reveal are paused until the key reconnects.",
-                None,
-                None,
-            );
-            ui.add_space(12.0);
-        }
-
         // Card 1: Enrolled Accounts & Live 30s Window
         ui_card(
             ui,
             p,
             Icon::Smartphone,
-            "Enrolled TOTP Accounts",
-            Some("Codes are computed inside your nRF52840 hardware when revealed"),
+            "One-time codes",
+            Some("Codes are generated on the key and expire every 30 seconds."),
             |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(icon_str(Icon::Timer))
-                            .font(lucide_font(14.0))
-                            .color(bar_color),
-                    );
-                    ui.label(
-                        RichText::new(format!("30s TOTP Window — {rem}s remaining"))
-                            .size(12.5)
-                            .monospace()
-                            .strong()
-                            .color(p.text_secondary),
-                    );
-                });
-                ui.add_space(5.0);
-                ui_progress_bar(ui, p, frac, bar_color);
-                ui.add_space(14.0);
+                if !self.oath_accounts.is_empty() {
+                    ui.label(RichText::new(format!("Current codes expire in {rem}s")).size(13.0).color(bar_color));
+                    ui_progress_bar(ui, p, frac, bar_color);
+                    ui.add_space(10.0);
+                }
 
-                if self.oath_accounts.is_empty() {
+                if let Some(reason) = &self.oath_load_error {
+                    ui_banner(ui, p, ChipTone::Warn, Icon::TriangleAlert, reason, None, None);
+                } else if self.oath_accounts.is_empty() {
                     ui_banner(
                         ui,
                         p,
                         ChipTone::Info,
                         Icon::Info,
-                        "No hardware TOTP accounts enrolled yet. Paste an otpauth:// URI or import a QR screenshot below.",
+                        if !hw_online {
+                            "Connect your key to check for accounts."
+                        } else if self.syncing {
+                            "Checking accounts…"
+                        } else {
+                            "No accounts yet. Paste a provisioning URI or import a QR image below."
+                        },
                         None,
                         None,
                     );
@@ -1221,7 +1354,7 @@ impl HubApp {
                         let stale = acc.computed_step != step;
                         let code_str = match (&acc.code, stale) {
                             (Some(c), false) => format_totp_display(c),
-                            (Some(c), true) => format!("{} (expired)", format_totp_display(c)),
+                            (Some(_), true) => "Expired".into(),
                             (None, _) => "••• •••".into(),
                         };
 
@@ -1315,7 +1448,10 @@ impl HubApp {
                         });
                     }
                     if let Some(name) = delete_req {
-                        self.backend.send(BackendCmd::DeleteOath { name });
+                        self.pending_change = Some((
+                            format!("Delete the one-time code account ‘{name}’ from this key? Make sure you have another way to sign in."),
+                            BackendCmd::DeleteOath { name },
+                        ));
                     }
                 }
             },
@@ -1328,8 +1464,8 @@ impl HubApp {
             ui,
             p,
             Icon::QrCode,
-            "Enroll via URI or QR Code",
-            Some("Paste an otpauth:// provisioning URI or decode a saved QR screenshot"),
+            "Add an account",
+            Some("Paste a setup link or import a QR image. Review the account before enrolling."),
             |ui| {
                 ui_field(ui, p, "otpauth:// URI", None, |ui| {
                     ui_text_input(
@@ -1339,9 +1475,15 @@ impl HubApp {
                         "otpauth://totp/GitHub:you@example.com?secret=BASE32...",
                         460.0,
                         true,
-                        None,
+                        Some(&mut self.otpauth_uri_visible),
                     );
                 });
+                if let Ok(account) = parse_hub_account(&self.otpauth_uri_input) {
+                    ui.label(format!("Account: {} · {} digits · 30 seconds", account.name, account.digits));
+                    if self.oath_accounts.iter().any(|a| a.name == account.name) {
+                        ui.colored_label(p.warn, "Enrolling will replace this account’s existing secret.");
+                    }
+                }
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
                     if ui_button_enabled(
@@ -1353,7 +1495,7 @@ impl HubApp {
                         hw_online,
                         Some(OFFLINE_TIP),
                     ) {
-                        match parse_otpauth_uri(&self.otpauth_uri_input) {
+                        match parse_hub_account(&self.otpauth_uri_input) {
                             Ok(acc) => {
                                 self.backend.send(BackendCmd::AddOath {
                                     name: acc.name,
@@ -1362,6 +1504,7 @@ impl HubApp {
                                     sha256: acc.sha256,
                                 });
                                 self.otpauth_uri_input.clear();
+                                self.otpauth_uri_visible = false;
                             }
                             Err(e) => {
                                 self.post_toast(true, format!("Invalid otpauth:// URI: {e:#}"));
@@ -1440,6 +1583,7 @@ impl HubApp {
                                 });
                                 self.manual_oath_name.clear();
                                 self.manual_oath_secret.clear();
+                                self.manual_oath_secret_visible = false;
                             }
                             Ok(_) => self.post_toast(true, "Account label cannot be empty"),
                             Err(e) => self.post_toast(true, format!("Invalid Base32 secret: {e:#}")),
@@ -1466,7 +1610,7 @@ impl HubApp {
                 p,
                 ChipTone::Warn,
                 Icon::ShieldOff,
-                "nRF52840 is currently offline — reconnect your key to inspect resident passkeys or run ML-DSA-44 tests.",
+                "Reconnect your key to view passkeys or test signing.",
                 None,
                 None,
             );
@@ -1477,11 +1621,11 @@ impl HubApp {
             ui,
             p,
             Icon::KeyRound,
-            "Discoverable Passkeys (CTAP 2.1 credMgmt)",
-            Some("Enter your FIDO2 PIN to audit COSE algorithms, credProtect policies, or delete resident passkeys"),
+            "Saved passkeys",
+            Some("Enter your key’s FIDO2 PIN to view and manage discoverable credentials."),
             |ui| {
                 ui_field(ui, p, "FIDO2 PIN", None, |ui| {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui_text_input(
                             ui,
                             p,
@@ -1506,6 +1650,7 @@ impl HubApp {
                                     "Enter your FIDO2 PIN (at least 4 characters)",
                                 );
                             } else {
+                                self.passkey_inventory = None;
                                 self.backend.send(BackendCmd::ListPasskeys {
                                     pin: self.passkey_pin_input.clone(),
                                 });
@@ -1537,7 +1682,7 @@ impl HubApp {
                             );
                         });
                     } else {
-                        let mut to_delete: Option<String> = None;
+                        let mut to_delete: Option<(String, String)> = None;
                         for pk in &inv.passkeys {
                             let user_label = if !pk.user_name.is_empty() {
                                 pk.user_name.clone()
@@ -1607,18 +1752,21 @@ impl HubApp {
                                             hw_online,
                                             Some(OFFLINE_TIP),
                                         ) {
-                                            to_delete = Some(pk.cred_id_hex.clone());
+                                            to_delete = Some((pk.cred_id_hex.clone(), format!("{} ({user_label})", pk.rp_id)));
                                         }
                                     });
                                 });
                             });
                             ui.add_space(6.0);
                         }
-                        if let Some(cred_id_hex) = to_delete {
-                            self.backend.send(BackendCmd::DeletePasskey {
-                                pin: self.passkey_pin_input.clone(),
-                                cred_id_hex,
-                            });
+                        if let Some((cred_id_hex, label)) = to_delete {
+                            self.pending_change = Some((
+                                format!("Delete the passkey for {label}? Make sure you have another way to sign in."),
+                                BackendCmd::DeletePasskey {
+                                    pin: self.passkey_pin_input.clone(),
+                                    cred_id_hex,
+                                },
+                            ));
                         }
                     }
                 }
@@ -1631,8 +1779,8 @@ impl HubApp {
             ui,
             p,
             Icon::Sparkles,
-            "Post-Quantum ML-DSA-44 (COSE -48 / FIPS 204)",
-            Some("Run a live hardware keygen, sign, and verification round-trip over Noise_XXhfs BLE"),
+            "Post-quantum signing test",
+            Some("Creates a test credential on the key, signs a challenge and checks the ML-DSA-44 signature."),
             |ui| {
                 ui_field(ui, p, "Relying Party (RP ID)", None, |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -1654,15 +1802,21 @@ impl HubApp {
                             hw_online,
                             Some(OFFLINE_TIP),
                         ) {
+                            self.pq_last_result = None;
                             self.backend.send(BackendCmd::RunPqSelfTest {
                                 rp_id: self.pq_rp_input.trim().to_string(),
                             });
                         }
                     });
                 });
-                if let Some(res) = &self.pq_last_result {
+                if let Some((res, verified)) = &self.pq_last_result {
                     ui.add_space(10.0);
-                    ui_banner(ui, p, ChipTone::Good, Icon::CircleCheck, res, None, None);
+                    let (tone, icon) = if *verified {
+                        (ChipTone::Good, Icon::CircleCheck)
+                    } else {
+                        (ChipTone::Bad, Icon::TriangleAlert)
+                    };
+                    ui_banner(ui, p, tone, icon, res, None, None);
                 }
             },
         );
@@ -1672,17 +1826,17 @@ impl HubApp {
         let hw_online = self.dongle.is_some();
 
         // Card 1: Pinned Noise_XXhfs Peers (N / 4)
-        let paired_count = self
-            .dongle
-            .as_ref()
-            .map(|d| d.paired_peers)
-            .unwrap_or(if self.status.is_some() { 1 } else { 0 });
+        let paired_count = self.dongle.as_ref().map(|d| d.paired_peers);
+        let title = paired_count.map_or_else(
+            || "Paired devices".to_owned(),
+            |count| format!("Paired devices · {count} of 4"),
+        );
         ui_card(
             ui,
             p,
             Icon::Users,
-            &format!("Pinned Noise_XXhfs Peers ({paired_count} / 4)"),
-            Some("Only paired hosts pinned in nRF52840 flash can open an authenticated BLE RPC session"),
+            &title,
+            Some("Only trusted devices can open an encrypted connection to your key."),
             |ui| {
                 if let Some(st) = &self.status {
                     ui_row_box(ui, p, |ui| {
@@ -1699,7 +1853,7 @@ impl HubApp {
                                 ui.spacing_mut().item_spacing.y = 2.0;
                                 ui.horizontal(|ui| {
                                     ui.label(
-                                        RichText::new("This Workstation (Active Hub)")
+                                        RichText::new("This computer")
                                             .size(13.0)
                                             .strong()
                                             .color(p.text_primary),
@@ -1729,20 +1883,14 @@ impl HubApp {
                         });
                     });
                     ui.add_space(6.0);
-                    let remaining = 4u8.saturating_sub(paired_count);
-                    ui.label(
-                        RichText::new(format!(
-                            "{remaining} additional peer slot(s) available for a phone or second PC via SPAKE2+ QR."
-                        ))
-                        .size(12.0)
-                        .color(p.text_muted),
-                    );
+                    if let Some(count) = paired_count {
+                        let remaining = 4u8.saturating_sub(count);
+                        ui.label(RichText::new(format!("Available pairing slots: {remaining}"))
+                            .size(13.0).color(p.text_secondary));
+                    }
                 } else {
-                    ui.label(
-                        RichText::new("No local pairing loaded yet. Plug the nRF52840 into USB and click Pair via USB TOFU.")
-                            .size(12.5)
-                            .color(p.text_muted),
-                    );
+                    ui.label(RichText::new("Reconnect to check paired devices. For first-time setup, connect your key with a USB cable.")
+                        .size(13.0).color(p.text_secondary));
                 }
             },
         );
@@ -1754,8 +1902,8 @@ impl HubApp {
             ui,
             p,
             Icon::QrCode,
-            "Commission New Device (USB TOFU & BLE SPAKE2+ QR)",
-            Some("Arm an 80-bit single-use SPAKE2+ verifier (5-minute TTL) or re-pair over direct USB"),
+            "Connect a device",
+            Some("Use USB for this computer. For another device, create a single-use pairing code valid for five minutes."),
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if ui_button_enabled(
@@ -1763,11 +1911,12 @@ impl HubApp {
                         p,
                         BtnKind::Primary,
                         Some(Icon::QrCode),
-                        "Generate & Arm 80-bit SPAKE2+ QR (5 min TTL)",
-                        hw_online,
-                        Some(OFFLINE_TIP),
+                        "Create pairing QR",
+                        hw_online && !self.syncing && self.dongle.as_ref().is_some_and(|d| d.spake2 && d.paired_peers < 4),
+                        Some("Requires a connected key with QR pairing support and a free slot."),
                     ) {
                         let did = self.dongle.as_ref().map(|d| d.did).unwrap_or([0u8; 4]);
+                        self.clear_pairing();
                         self.backend.send(BackendCmd::ArmSpake2Qr { did });
                     }
                     if ui_button(
@@ -1775,7 +1924,7 @@ impl HubApp {
                         p,
                         BtnKind::Secondary,
                         Some(Icon::Usb),
-                        "Pair via USB TOFU",
+                        "Pair over USB",
                     ) {
                         self.backend.send(BackendCmd::UsbTofuPair);
                     }
@@ -1785,7 +1934,7 @@ impl HubApp {
                     (&self.spake2_code, &self.spake2_uri, self.spake2_armed_at)
                 {
                     let elapsed = armed_at.elapsed().as_secs();
-                    let ttl_left = 300u64.saturating_sub(elapsed);
+                    let ttl_left = PAIRING_WINDOW.as_secs().saturating_sub(elapsed);
                     ui.add_space(14.0);
 
                     ui_row_box(ui, p, |ui| {
@@ -1878,15 +2027,15 @@ impl HubApp {
             ui,
             p,
             Icon::Wifi,
-            "Remote FIDO (Tailscale / WireGuard / LAN)",
-            Some("Planned Milestone 3 transport — disabled by default"),
+            "Remote access",
+            Some("Planned feature"),
             |ui| {
                 ui_banner(
                     ui,
                     p,
                     ChipTone::Info,
                     Icon::Info,
-                    "Milestone 3 adds E2EE Noise_XXhfs Remote FIDO Hub/Client with explicit interface binding, strict command allowlist, and Hub-side CBOR approval.",
+                    "Remote sign-in is not available here. Use a local connection to your key.",
                     None,
                     None,
                 );
@@ -1902,7 +2051,7 @@ impl HubApp {
             p,
             ChipTone::Info,
             Icon::ShieldCheck,
-            "Tier-2 backups are ChaCha20-Poly1305 encrypted on the nRF52840 with a key derived from your 24-word BIP39 seed. Files are written atomically with mode 0600 via craft-atomic.",
+            "Keep the 24-word recovery phrase offline. You need the same phrase to restore an encrypted backup on a replacement key.",
             None,
             None,
         );
@@ -1957,8 +2106,8 @@ impl HubApp {
             ui,
             p,
             Icon::Key,
-            "Generate Fresh 24-Word BIP39 Seed",
-            Some("Draws 256 bits of OS-CSPRNG entropy locally before provisioning to the nRF52840"),
+            "New recovery phrase",
+            Some("Generate a 24-word phrase locally. It is not written to your key until you confirm."),
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if ui_button(
@@ -1966,7 +2115,7 @@ impl HubApp {
                         p,
                         BtnKind::Secondary,
                         Some(Icon::Sparkles),
-                        "Generate Fresh 24 Words",
+                        "Generate 24 words",
                     ) {
                         let mut ent = [0u8; 32];
                         OsRng.fill_bytes(&mut ent);
@@ -1995,9 +2144,10 @@ impl HubApp {
                             hw_online,
                             Some(OFFLINE_TIP),
                         ) {
-                            self.backend.send(BackendCmd::ProvisionBip39Seed {
-                                mnemonic: phrase,
-                            });
+                            self.pending_change = Some((
+                                "Write this recovery phrase to the key? It replaces the existing seed. Save the new words offline first.".into(),
+                                BackendCmd::ProvisionBip39Seed { mnemonic: phrase },
+                            ));
                         }
                     }
                 });
@@ -2029,7 +2179,7 @@ impl HubApp {
             ui,
             p,
             Icon::TriangleAlert,
-            "Danger Zone — Restore Existing 24-Word Seed",
+            "Restore an existing recovery phrase",
             Some("Provisioning a recovery phrase overwrites the master seed stored on your nRF52840"),
             |ui| {
                 ui_field(
@@ -2098,211 +2248,224 @@ impl HubApp {
             .or_else(|| self.dongle.as_ref().map(|d| d.always_uv))
             .unwrap_or(false);
 
-        if !hw_online {
+        if !hw_online || self.pin_info.is_none() {
             ui_banner(
                 ui,
                 p,
                 ChipTone::Warn,
                 Icon::ShieldOff,
-                "nRF52840 is currently offline — PIN and alwaysUv updates are disabled until your key reconnects.",
+                "PIN and verification status unavailable. Reconnect or refresh the key to edit these settings.",
                 None,
                 None,
             );
             ui.add_space(12.0);
         }
 
-        // Card 1: FIDO2 PIN + Live Retry Counter
-        ui_card(
-            ui,
-            p,
-            Icon::Lock,
-            if pin_set {
-                "Change FIDO2 PIN"
-            } else {
-                "Set Initial FIDO2 PIN"
-            },
-            Some("4–63 characters required for resident passkeys and user verification"),
-            |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui_pill(
-                        ui,
-                        p,
-                        if pin_set {
-                            ChipTone::Good
-                        } else {
-                            ChipTone::Warn
-                        },
-                        Some(Icon::Lock),
-                        if pin_set { "PIN: Set" } else { "PIN: Not Set" },
-                    );
-                    if let Some(pin) = &self.pin_info {
-                        let retries_lbl = match pin.pin_retries {
-                            Some(r) => format!("Retries Remaining: {r} / 8"),
-                            None => "Retries: n/a".into(),
-                        };
-                        let r_tone = match pin.pin_retries {
-                            Some(0..=2) => ChipTone::Bad,
-                            Some(3..=5) => ChipTone::Warn,
-                            _ => ChipTone::Info,
-                        };
-                        ui_pill(ui, p, r_tone, Some(Icon::ShieldCheck), &retries_lbl);
+        if let Some(pin) = &self.pin_info {
+            let min_pin = pin.min_pin_length.unwrap_or(4).max(4) as usize;
+            let pin_available = !pin.power_cycle_required && pin.pin_retries != Some(0);
+            if !pin_available {
+                let warning = if pin.pin_retries == Some(0) {
+                    "No PIN attempts left. PIN changes are locked."
+                } else {
+                    "Unplug and reconnect your key, then refresh before another PIN attempt."
+                };
+                ui_banner(ui, p, ChipTone::Bad, Icon::TriangleAlert, warning, None, None);
+            }
+            // Card 1: FIDO2 PIN + Live Retry Counter
+            ui_card(
+                ui,
+                p,
+                Icon::Lock,
+                if pin_set {
+                    "Change FIDO2 PIN"
+                } else {
+                    "Set Initial FIDO2 PIN"
+                },
+                Some(&format!("At least {min_pin} characters, up to 63 bytes.")),
+                |ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui_pill(
                             ui,
                             p,
-                            ChipTone::Neutral,
-                            None,
-                            &format!("Min Length: {}", pin.min_pin_length.unwrap_or(4)),
+                            if pin_set {
+                                ChipTone::Good
+                            } else {
+                                ChipTone::Warn
+                            },
+                            Some(Icon::Lock),
+                            if pin_set { "PIN: Set" } else { "PIN: Not Set" },
                         );
-                    }
-                });
-                ui.add_space(12.0);
+                        if let Some(pin) = &self.pin_info {
+                            let retries_lbl = match pin.pin_retries {
+                                Some(r) => format!("Retries Remaining: {r} / 8"),
+                                None => "Retries: n/a".into(),
+                            };
+                            let r_tone = match pin.pin_retries {
+                                Some(0..=2) => ChipTone::Bad,
+                                Some(3..=5) => ChipTone::Warn,
+                                _ => ChipTone::Info,
+                            };
+                            ui_pill(ui, p, r_tone, Some(Icon::ShieldCheck), &retries_lbl);
+                            ui_pill(
+                                ui,
+                                p,
+                                ChipTone::Neutral,
+                                None,
+                                &format!("Min Length: {}", pin.min_pin_length.unwrap_or(4)),
+                            );
+                        }
+                    });
+                    ui.add_space(12.0);
 
-                if pin_set {
-                    ui_field(ui, p, "Current PIN", None, |ui| {
+                    if pin_set {
+                        ui_field(ui, p, "Current PIN", None, |ui| {
+                            ui_text_input(
+                                ui,
+                                p,
+                                &mut self.pin_old_input,
+                                "Enter current PIN",
+                                320.0,
+                                false,
+                                Some(&mut self.pin_old_visible),
+                            );
+                        });
+                        ui.add_space(8.0);
+                    }
+
+                    ui_field(ui, p, "New PIN", None, |ui| {
                         ui_text_input(
                             ui,
                             p,
-                            &mut self.pin_old_input,
-                            "Enter current PIN",
+                            &mut self.pin_new_input,
+                            &format!("At least {min_pin} characters"),
                             320.0,
                             false,
-                            Some(&mut self.pin_old_visible),
+                            Some(&mut self.pin_new_visible),
                         );
                     });
                     ui.add_space(8.0);
-                }
 
-                ui_field(ui, p, "New PIN", None, |ui| {
-                    ui_text_input(
-                        ui,
-                        p,
-                        &mut self.pin_new_input,
-                        "At least 4 characters",
-                        320.0,
-                        false,
-                        Some(&mut self.pin_new_visible),
-                    );
-                });
-                ui.add_space(8.0);
-
-                ui_field(ui, p, "Confirm New PIN", None, |ui| {
-                    ui_text_input(
-                        ui,
-                        p,
-                        &mut self.pin_confirm_input,
-                        "Re-enter new PIN",
-                        320.0,
-                        false,
-                        Some(&mut self.pin_confirm_visible),
-                    );
-                });
-                ui.add_space(12.0);
-
-                if ui_button_enabled(
-                    ui,
-                    p,
-                    BtnKind::Primary,
-                    Some(Icon::Lock),
-                    if pin_set { "Change PIN" } else { "Set PIN" },
-                    hw_online,
-                    Some(OFFLINE_TIP),
-                ) {
-                    if self.pin_new_input.len() < 4 {
-                        self.post_toast(true, "PIN must be at least 4 characters");
-                    } else if self.pin_new_input != self.pin_confirm_input {
-                        self.post_toast(true, "New PIN and confirmation do not match");
-                    } else if pin_set {
-                        self.backend.send(BackendCmd::ChangePin {
-                            old_pin: std::mem::take(&mut self.pin_old_input),
-                            new_pin: std::mem::take(&mut self.pin_new_input),
-                        });
-                        self.pin_confirm_input.clear();
-                    } else {
-                        self.backend.send(BackendCmd::SetPin {
-                            new_pin: std::mem::take(&mut self.pin_new_input),
-                        });
-                        self.pin_confirm_input.clear();
-                    }
-                }
-            },
-        );
-
-        ui.add_space(14.0);
-
-        // Card 2: alwaysUv Policy
-        ui_card(
-            ui,
-            p,
-            Icon::Fingerprint,
-            "User Verification Policy (alwaysUv)",
-            Some("Require PIN verification on every FIDO2 assertion"),
-            |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("Current Policy:")
-                            .size(12.5)
-                            .color(p.text_muted),
-                    );
-                    ui_pill(
-                        ui,
-                        p,
-                        if always_uv {
-                            ChipTone::Good
-                        } else {
-                            ChipTone::Neutral
-                        },
-                        Some(Icon::Fingerprint),
-                        if always_uv { "ENABLED" } else { "DISABLED" },
-                    );
-                });
-                ui.add_space(10.0);
-
-                ui_field(ui, p, "FIDO2 PIN", None, |ui| {
-                    ui.horizontal(|ui| {
+                    ui_field(ui, p, "Confirm New PIN", None, |ui| {
                         ui_text_input(
                             ui,
                             p,
-                            &mut self.uv_pin_input,
-                            "PIN required to toggle",
-                            280.0,
+                            &mut self.pin_confirm_input,
+                            "Re-enter new PIN",
+                            320.0,
                             false,
-                            Some(&mut self.uv_pin_visible),
+                            Some(&mut self.pin_confirm_visible),
                         );
-                        if ui_button_enabled(
+                    });
+                    ui.add_space(12.0);
+
+                    if ui_button_enabled(
+                        ui,
+                        p,
+                        BtnKind::Primary,
+                        Some(Icon::Lock),
+                        if pin_set { "Change PIN" } else { "Set PIN" },
+                        hw_online && pin_available && !self.syncing,
+                        Some("Read the PIN status and check remaining retries."),
+                    ) {
+                        if self.pin_new_input.chars().count() < min_pin || self.pin_new_input.len() > 63 || self.pin_new_input.contains('\0') {
+                            self.post_toast(true, format!("Use at least {min_pin} characters and no more than 63 bytes"));
+                        } else if self.pin_new_input != self.pin_confirm_input {
+                            self.post_toast(true, "New PIN and confirmation do not match");
+                        } else if pin_set {
+                            self.backend.send(BackendCmd::ChangePin {
+                                old_pin: std::mem::take(&mut self.pin_old_input),
+                                new_pin: std::mem::take(&mut self.pin_new_input),
+                            });
+                            self.pin_confirm_input.clear();
+                        } else {
+                            self.backend.send(BackendCmd::SetPin {
+                                new_pin: std::mem::take(&mut self.pin_new_input),
+                            });
+                            self.pin_confirm_input.clear();
+                        }
+                    }
+                },
+            );
+
+            ui.add_space(14.0);
+
+            // Card 2: alwaysUv Policy
+            ui_card(
+                ui,
+                p,
+                Icon::Fingerprint,
+                "User Verification Policy (alwaysUv)",
+                Some("Require PIN verification on every FIDO2 assertion"),
+                |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("Current Policy:")
+                                .size(12.5)
+                                .color(p.text_muted),
+                        );
+                        ui_pill(
                             ui,
                             p,
-                            BtnKind::Secondary,
-                            Some(Icon::ShieldCheck),
                             if always_uv {
-                                "Disable alwaysUv"
+                                ChipTone::Good
                             } else {
-                                "Enable alwaysUv"
+                                ChipTone::Neutral
                             },
-                            hw_online,
-                            Some(OFFLINE_TIP),
-                        ) {
-                            if self.uv_pin_input.len() < 4 {
-                                self.post_toast(true, "Enter your FIDO2 PIN to toggle alwaysUv");
-                            } else {
-                                self.backend.send(BackendCmd::ToggleAlwaysUv {
-                                    pin: std::mem::take(&mut self.uv_pin_input),
-                                });
-                            }
-                        }
+                            Some(Icon::Fingerprint),
+                            if always_uv { "ENABLED" } else { "DISABLED" },
+                        );
                     });
-                });
-            },
-        );
+                    ui.add_space(10.0);
 
-        ui.add_space(14.0);
+                    ui_field(ui, p, "FIDO2 PIN", None, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui_text_input(
+                                ui,
+                                p,
+                                &mut self.uv_pin_input,
+                                "PIN required to toggle",
+                                280.0,
+                                false,
+                                Some(&mut self.uv_pin_visible),
+                            );
+                            if ui_button_enabled(
+                                ui,
+                                p,
+                                BtnKind::Secondary,
+                                Some(Icon::ShieldCheck),
+                                if always_uv {
+                                    "Disable alwaysUv"
+                                } else {
+                                    "Enable alwaysUv"
+                                },
+                                hw_online && pin_available && pin_set && !self.syncing,
+                                Some("Requires a working PIN and a connected key."),
+                            ) {
+                                if self.uv_pin_input.len() < 4 {
+                                    self.post_toast(true, "Enter your FIDO2 PIN to toggle alwaysUv");
+                                } else {
+                                    self.backend.send(BackendCmd::ToggleAlwaysUv {
+                                        pin: std::mem::take(&mut self.uv_pin_input),
+                                    });
+                                }
+                            }
+                        });
+                    });
+                },
+            );
+
+            ui.add_space(14.0);
+
+        }
 
         // Card 3: Appearance & Hub Settings (Segmented controls!)
         ui_card(
             ui,
             p,
             Icon::SlidersHorizontal,
-            "Appearance & Hub Preferences",
-            Some("Sanzo Wada Dark (Kuro-Sumi / Aizome) & Light (Warm Washi / Kon-iro) • saved via craft-settings"),
+            "Desktop preferences",
+            Some("These settings are saved on this computer, even when your key is offline."),
             |ui| {
                 egui::Grid::new("security_prefs_grid")
                     .num_columns(2)
@@ -2322,6 +2485,16 @@ impl HubApp {
                             self.prefs.theme_mode = mode;
                             self.root_env.mode = mode.to_mode_choice();
                             self.settings.update(|s| s.theme_mode = mode);
+                        }
+                        ui.end_row();
+
+                        ui.label(RichText::new("Motion").size(13.0).color(p.text_muted));
+                        if let Some(reduce) = ui_segmented(
+                            ui, p, &[(false, None, "Standard"), (true, None, "Reduced")],
+                            self.prefs.reduce_motion,
+                        ) {
+                            self.prefs.reduce_motion = reduce;
+                            self.settings.update(|s| s.reduce_motion = reduce);
                         }
                         ui.end_row();
 
@@ -2357,6 +2530,16 @@ impl ShellApp for HubApp {
 
     fn logic(&mut self, ctx: &Context) {
         self.drain_backend_events();
+        if self.spake2_armed_at.is_some_and(|t| t.elapsed() >= PAIRING_WINDOW) {
+            self.clear_pairing();
+            self.post_toast(true, "Pairing window closed. Generate a new code to pair.");
+        }
+        let step = SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs() / 30);
+        for account in &mut self.oath_accounts {
+            if step != Some(account.computed_step) {
+                account.code = None;
+            }
+        }
         self.drain_dialog_answers();
         self.step_screenshot_capture(ctx);
         if let Some(deadline) = self.clipboard_clear_at
@@ -2364,8 +2547,10 @@ impl ShellApp for HubApp {
         {
             self.clipboard_clear_at = None;
             if self.clipboard.holds_ours() {
-                let _ = self.clipboard.write_text("");
-                self.post_toast(false, "Cleared sensitive value from clipboard");
+                match self.clipboard.write_text("") {
+                    Ok(_) => self.post_toast(false, "Cleared sensitive value from clipboard"),
+                    Err(e) => self.post_toast(true, format!("Could not clear clipboard: {e}")),
+                }
             }
         }
     }
@@ -2373,6 +2558,7 @@ impl ShellApp for HubApp {
     fn tick(&mut self, now: Instant) -> Option<Instant> {
         let mut next = self.settings.tick(now);
         let needs_1s_tick = self.active_tab == Tab::Authenticator
+            || self.oath_accounts.iter().any(|a| a.code.is_some())
             || self.spake2_armed_at.is_some()
             || self.clipboard_clear_at.is_some();
         if needs_1s_tick {
@@ -2392,12 +2578,13 @@ impl ShellApp for HubApp {
 
     fn ui(&mut self, ui: &mut Ui) {
         AppShell::new(WindowKey::main())
-            .body_label("NoiseKey Hub")
+            .body_label(crate::TITLE)
             .body(|ui, _, app: &mut HubApp| {
                 app.render_workspace(ui);
             })
             .show(ui, self);
 
+        self.confirm_change(ui.ctx());
         self.dialogs.show_pending::<NoParent>(None);
     }
 }
@@ -2418,4 +2605,11 @@ impl raw_window_handle::HasDisplayHandle for NoParent {
     ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
         Err(raw_window_handle::HandleError::Unavailable)
     }
+}
+
+#[test]
+fn reject_unrepresentable_hub_period() {
+    let uri = "otpauth://totp/test?secret=JBSWY3DPEHPK3PXP";
+    assert!(parse_hub_account(uri).is_ok());
+    assert!(parse_hub_account(&format!("{uri}&period=60")).is_err());
 }

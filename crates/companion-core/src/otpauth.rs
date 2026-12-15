@@ -240,3 +240,27 @@ pub fn parse_ble_pairing_uri(uri: &str) -> Result<([u8; 4], String)> {
     }
     Ok((did, code))
 }
+
+/// The radio message stores the name length, and flash stores the secret length,
+/// as one byte each. Check byte lengths before serializing either field.
+pub fn check_name(name: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(!name.trim().is_empty() && name.len() <= 255, "Account name must be 1–255 bytes");
+    Ok(())
+}
+
+pub fn check_enrollment(name: &str, secret: &[u8], digits: u8) -> anyhow::Result<()> {
+    check_name(name)?;
+    anyhow::ensure!((1..=255).contains(&secret.len()), "Secret must be 1–255 bytes");
+    anyhow::ensure!((6..=8).contains(&digits), "Expected 6, 7 or 8 digits");
+    Ok(())
+}
+
+#[test]
+fn enrollment_fields_fit_storage() {
+    assert!(check_enrollment(&"a".repeat(255), &[1; 255], 8).is_ok());
+    assert!(check_enrollment(&"é".repeat(128), &[1], 6).is_err());
+    assert!(check_enrollment("key", &[1; 256], 6).is_err());
+    assert!(check_enrollment("key", &[], 6).is_err());
+    assert!(check_enrollment(" ", &[1], 6).is_err());
+    assert!(check_enrollment("key", &[1], 5).is_err());
+}

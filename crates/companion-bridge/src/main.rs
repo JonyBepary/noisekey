@@ -137,6 +137,7 @@ async fn try_ipc(sock_path: &Path, req: &IpcRequest) -> Result<Option<serde_json
         return Ok(None);
     };
     let bytes = serde_json::to_vec(req)?;
+    companion_core::ipc_types::check_frame_len(bytes.len())?;
     stream.write_all(&(bytes.len() as u32).to_le_bytes()).await?;
     stream.write_all(&bytes).await?;
     stream.flush().await?;
@@ -144,6 +145,7 @@ async fn try_ipc(sock_path: &Path, req: &IpcRequest) -> Result<Option<serde_json
     let mut len_buf = [0u8; 4];
     stream.read_exact(&mut len_buf).await?;
     let len = u32::from_le_bytes(len_buf) as usize;
+    companion_core::ipc_types::check_frame_len(len)?;
     let mut buf = vec![0u8; len];
     stream.read_exact(&mut buf).await?;
     let resp: IpcResponse = serde_json::from_slice(&buf)?;
@@ -296,6 +298,8 @@ async fn main() -> Result<()> {
                 digits,
                 sha256,
             } => {
+                let secret = hex::decode(&secret_hex)?;
+                companion_core::otpauth::check_enrollment(&name, &secret, digits)?;
                 if !cli.direct
                     && try_ipc(
                         &sock_path,
@@ -314,7 +318,6 @@ async fn main() -> Result<()> {
                 }
                 let pairing = load_or_migrate_pairing(&cfg_path, &store)?;
                 let mut client = BleCompanionClient::connect(&pairing, cli.chunk_size).await?;
-                let secret = hex::decode(&secret_hex)?;
                 let mut req = vec![0x01, u8::from(sha256), digits, name.len() as u8];
                 req.extend_from_slice(name.as_bytes());
                 req.extend_from_slice(&secret);
@@ -361,6 +364,7 @@ async fn main() -> Result<()> {
                 client.disconnect().await?;
             }
             OathCmd::Delete { name } => {
+                companion_core::otpauth::check_name(&name)?;
                 if !cli.direct
                     && try_ipc(&sock_path, &IpcRequest::OathDelete { name: name.clone() })
                         .await?
@@ -381,6 +385,8 @@ async fn main() -> Result<()> {
                 client.disconnect().await?;
             }
             OathCmd::Code { name, period } => {
+                companion_core::otpauth::check_name(&name)?;
+                anyhow::ensure!(period > 0, "OTP period must be positive");
                 if !cli.direct
                     && let Some(data) = try_ipc(
                         &sock_path,

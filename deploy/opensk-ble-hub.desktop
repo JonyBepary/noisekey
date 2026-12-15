@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=NoiseKey Hub
+Name=Noise Key
 GenericName=Hardware Passkey & TOTP Manager
-Comment=NoiseKey — Manage your nRF52840 Wireless Passkeys, Hardware TOTP, ML-DSA-44, and Encrypted Backups
+Comment=Manage your hardware passkeys, one-time codes, and encrypted backups
 Exec=opensk-ble-hub
-Icon=security-high
+Icon=opensk-ble-hub
 Terminal=false
 Categories=Utility;Security;
 Keywords=noisekey;passkey;fido2;webauthn;totp;opensk;ble;

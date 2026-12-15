@@ -1,11 +1,4 @@
-//! Sanzo Wada high-contrast palette (WCAG AA+/AAA) & Lucide-powered UI kit for `opensk-ble-hub`.
-//!
-//! - Dark Mode: *Kuro-Sumi* ink canvas (`#0C0E12`), *Charcoal Lacquer* cards (`#181C24`),
-//!   *Aizome* deep indigo-blue accent (`#2E6F95` / `#5FA8D3`), *Rokusho* jade green (`#4EB889`),
-//!   *Kitsune* warm ochre (`#E09F3E`), *Shu-iro* vermilion (`#C83E3B`), *Washi White* ink (`#F5F2EB`).
-//! - Light Mode: *Warm Washi* paper (`#F4F1EA`), pure ivory sidebar/cards (`#FFFFFF`),
-//!   *Kon-iro* Japanese indigo (`#1D4E6B`), *Tokiwa* pine (`#196B48`), *Burnt Ochre* (`#A65E00`),
-//!   *Enji* deep crimson (`#B52B27`), *Sumi Ink* text (`#181614`).
+//! Native controls with an editorial grid and warm, high-contrast neutrals.
 
 use egui::{
     Align, Align2, Color32, Context, CornerRadius, CursorIcon, FontData, FontFamily, FontId,
@@ -15,8 +8,7 @@ use egui::{
 use lucide_icons::{Icon, LUCIDE_FONT_BYTES};
 
 pub const LUCIDE_FAMILY: &str = "lucide";
-
-/// Registers the embedded Lucide TTF icon font onto `ctx` without replacing `craft-ui`'s faces.
+/// Register only the icon alphabet; typography uses the shell's native sans and mono.
 pub fn install_lucide_font(ctx: &Context) {
     ctx.add_font(FontInsert {
         name: LUCIDE_FAMILY.to_string(),
@@ -86,85 +78,83 @@ pub struct Palette {
 impl Palette {
     pub fn for_mode(mode: craft_theme::Mode) -> Self {
         if mode == craft_theme::Mode::Dark {
-            // Sanzo Wada Dark: Kuro-Sumi + Aizome + Rokusho + Kitsune + Shu-iro + Washi White
             Self {
                 dark: true,
-                canvas: Color32::from_rgb(12, 14, 18),       // #0C0E12 Kuro-Sumi
-                sidebar: Color32::from_rgb(18, 21, 27),      // #12151B Deep Sumi
-                topbar: Color32::from_rgb(18, 21, 27),       // #12151B Deep Sumi
-                card: Color32::from_rgb(24, 28, 36),         // #181C24 Charcoal Lacquer
-                card_subtle: Color32::from_rgb(18, 21, 28),  // #12151C Recessed Lacquer
-                input_bg: Color32::from_rgb(14, 17, 23),     // #0E1117 Ink Well
-                input_border: Color32::from_rgb(56, 65, 82), // #384152 Crisp hairline
-                tray: Color32::from_rgb(14, 17, 23),         // #0E1117
-                border: Color32::from_rgb(45, 51, 64),       // #2D3340
-                border_subtle: Color32::from_rgb(34, 40, 52),// #222834
-                nav_active_bg: Color32::from_rgb(27, 41, 56),// #1B2938 Deep Aizome tint
-                nav_hover_bg: Color32::from_rgb(26, 31, 41), // #1A1F29
-                btn_sec_bg: Color32::from_rgb(29, 34, 44),   // #1D222C
-                btn_sec_hover: Color32::from_rgb(38, 45, 58),// #262D3A
-                btn_sec_border: Color32::from_rgb(62, 71, 89),// #3E4759
-                accent_btn: Color32::from_rgb(46, 111, 149), // #2E6F95 Sanzo Wada Aizome (5.4:1 w/ white)
-                accent_btn_hover: Color32::from_rgb(58, 130, 172), // #3A82AC
-                accent_fg: Color32::from_rgb(106, 180, 219), // #6AB4DB Luminous Asagi (8.6:1 on card)
-                accent_soft: Color32::from_rgba_unmultiplied(95, 168, 211, 30),
-                danger: Color32::from_rgb(200, 62, 59),      // #C83E3B Sanzo Wada Shu-iro (5.2:1 w/ white)
-                danger_hover: Color32::from_rgb(220, 76, 72),// #DC4C48
-                danger_bg: Color32::from_rgb(38, 20, 22),    // #261416 Deep Vermilion tint
-                danger_border: Color32::from_rgb(122, 46, 48),// #7A2E30
-                text_primary: Color32::from_rgb(245, 242, 235),  // #F5F2EB Washi White (16.5:1 AAA)
-                text_secondary: Color32::from_rgb(204, 199, 188),// #CCC7BC Warm Stone (10.6:1 AAA)
-                text_muted: Color32::from_rgb(154, 149, 140),    // #9A958C Silver Ash (6.0:1 AA+)
-                good: Color32::from_rgb(82, 196, 145),       // #52C491 Sanzo Wada Rokusho Jade (8.9:1)
+                canvas: Color32::from_rgb(23, 24, 23),
+                sidebar: Color32::from_rgb(27, 28, 26),
+                topbar: Color32::from_rgb(26, 27, 25),
+                card: Color32::from_rgb(30, 31, 29),
+                card_subtle: Color32::from_rgb(26, 27, 25),
+                input_bg: Color32::from_rgb(24, 24, 23),
+                input_border: Color32::from_rgb(95, 96, 90),
+                tray: Color32::from_rgb(26, 27, 25),
+                border: Color32::from_rgb(64, 65, 60),
+                border_subtle: Color32::from_rgb(50, 51, 47),
+                nav_active_bg: Color32::from_rgb(39, 40, 36),
+                nav_hover_bg: Color32::from_rgb(34, 35, 32),
+                btn_sec_bg: Color32::from_rgb(30, 31, 29),
+                btn_sec_hover: Color32::from_rgb(43, 44, 40),
+                btn_sec_border: Color32::from_rgb(106, 107, 99),
+                accent_btn: Color32::from_rgb(238, 236, 226),
+                accent_btn_hover: Color32::from_rgb(249, 248, 240),
+                accent_fg: Color32::from_rgb(222, 175, 91),
+                accent_soft: Color32::from_rgba_unmultiplied(222, 175, 91, 20),
+                danger: Color32::from_rgb(200, 62, 59),
+                danger_hover: Color32::from_rgb(220, 76, 72),
+                danger_bg: Color32::from_rgb(38, 20, 22),
+                danger_border: Color32::from_rgb(122, 46, 48),
+                text_primary: Color32::from_rgb(242, 241, 234),
+                text_secondary: Color32::from_rgb(207, 206, 195),
+                text_muted: Color32::from_rgb(163, 163, 151),
+                good: Color32::from_rgb(82, 196, 145),
                 good_soft: Color32::from_rgba_unmultiplied(82, 196, 145, 26),
-                warn: Color32::from_rgb(232, 171, 74),       // #E8AB4A Sanzo Wada Kitsune Ochre (9.2:1)
+                warn: Color32::from_rgb(232, 171, 74),
                 warn_soft: Color32::from_rgba_unmultiplied(232, 171, 74, 28),
-                bad: Color32::from_rgb(244, 114, 110),       // #F4726E Warm Vermilion ink (7.4:1)
+                bad: Color32::from_rgb(244, 114, 110),
                 bad_soft: Color32::from_rgba_unmultiplied(244, 114, 110, 28),
-                info: Color32::from_rgb(106, 180, 219),      // #6AB4DB Asagi Sky (8.6:1)
+                info: Color32::from_rgb(106, 180, 219),
                 info_soft: Color32::from_rgba_unmultiplied(106, 180, 219, 26),
-                purple: Color32::from_rgb(174, 146, 226),    // #AE92E2 Fujimurasaki Wisteria (7.4:1)
+                purple: Color32::from_rgb(174, 146, 226),
                 purple_soft: Color32::from_rgba_unmultiplied(174, 146, 226, 28),
             }
         } else {
-            // Sanzo Wada Light: Warm Washi Paper + Kon-iro Indigo + Tokiwa Pine + Enji + Sumi Ink
             Self {
                 dark: false,
-                canvas: Color32::from_rgb(244, 241, 234),    // #F4F1EA Warm Washi Paper
-                sidebar: Color32::from_rgb(251, 249, 245),   // #FBF9F5 Ivory Washi
-                topbar: Color32::from_rgb(251, 249, 245),    // #FBF9F5 Ivory Washi
-                card: Color32::from_rgb(255, 255, 255),      // #FFFFFF Pure Paper
-                card_subtle: Color32::from_rgb(248, 245, 239),// #F8F5EF Soft Stone
-                input_bg: Color32::from_rgb(250, 248, 244),  // #FAF8F4
-                input_border: Color32::from_rgb(196, 189, 176),// #C4BDB0
-                tray: Color32::from_rgb(236, 232, 223),      // #ECE8DF
-                border: Color32::from_rgb(218, 212, 200),    // #DAD4C8
-                border_subtle: Color32::from_rgb(232, 227, 217),// #E8E3D9
-                nav_active_bg: Color32::from_rgb(232, 241, 247),// #E8F1F7 Kon-iro Wash
-                nav_hover_bg: Color32::from_rgb(242, 239, 232), // #F2EFE8
-                btn_sec_bg: Color32::from_rgb(255, 255, 255),
-                btn_sec_hover: Color32::from_rgb(245, 242, 236),
-                btn_sec_border: Color32::from_rgb(196, 189, 176),
-                accent_btn: Color32::from_rgb(29, 78, 107),  // #1D4E6B Sanzo Wada Kon-iro (8.6:1 AAA w/ white)
-                accent_btn_hover: Color32::from_rgb(22, 62, 86), // #163E56
-                accent_fg: Color32::from_rgb(29, 78, 107),   // #1D4E6B (8.6:1 AAA on white)
-                accent_soft: Color32::from_rgba_unmultiplied(29, 78, 107, 22),
-                danger: Color32::from_rgb(181, 43, 39),      // #B52B27 Sanzo Wada Enji (6.1:1 w/ white)
+                canvas: Color32::from_rgb(246, 245, 239),
+                sidebar: Color32::from_rgb(249, 248, 243),
+                topbar: Color32::from_rgb(250, 249, 245),
+                card: Color32::from_rgb(251, 250, 246),
+                card_subtle: Color32::from_rgb(243, 242, 235),
+                input_bg: Color32::from_rgb(252, 251, 247),
+                input_border: Color32::from_rgb(146, 142, 126),
+                tray: Color32::from_rgb(241, 239, 232),
+                border: Color32::from_rgb(212, 209, 196),
+                border_subtle: Color32::from_rgb(226, 223, 212),
+                nav_active_bg: Color32::from_rgb(237, 235, 225),
+                nav_hover_bg: Color32::from_rgb(242, 240, 232),
+                btn_sec_bg: Color32::from_rgb(251, 250, 246),
+                btn_sec_hover: Color32::from_rgb(239, 237, 228),
+                btn_sec_border: Color32::from_rgb(132, 128, 112),
+                accent_btn: Color32::from_rgb(44, 45, 39),
+                accent_btn_hover: Color32::from_rgb(61, 62, 53),
+                accent_fg: Color32::from_rgb(126, 81, 15),
+                accent_soft: Color32::from_rgba_unmultiplied(142, 109, 48, 18),
+                danger: Color32::from_rgb(181, 43, 39),
                 danger_hover: Color32::from_rgb(152, 34, 31),
-                danger_bg: Color32::from_rgb(253, 243, 242), // #FDF3F2
+                danger_bg: Color32::from_rgb(253, 243, 242),
                 danger_border: Color32::from_rgb(236, 186, 184),
-                text_primary: Color32::from_rgb(24, 22, 20), // #181614 Sumi Ink (17.5:1 AAA)
-                text_secondary: Color32::from_rgb(62, 58, 53),// #3E3A35 Graphite (10.8:1 AAA)
-                text_muted: Color32::from_rgb(98, 92, 84),   // #625C54 Warm Slate (6.3:1 AA+)
-                good: Color32::from_rgb(25, 107, 72),        // #196B48 Tokiwa Pine (6.3:1)
+                text_primary: Color32::from_rgb(40, 41, 36),
+                text_secondary: Color32::from_rgb(66, 67, 58),
+                text_muted: Color32::from_rgb(101, 101, 88),
+                good: Color32::from_rgb(25, 107, 72),
                 good_soft: Color32::from_rgba_unmultiplied(25, 107, 72, 20),
-                warn: Color32::from_rgb(154, 88, 0),         // #9A5800 Burnt Ochre (5.7:1)
+                warn: Color32::from_rgb(154, 88, 0),
                 warn_soft: Color32::from_rgba_unmultiplied(186, 114, 12, 24),
-                bad: Color32::from_rgb(181, 43, 39),         // #B52B27 Enji (6.1:1)
+                bad: Color32::from_rgb(181, 43, 39),
                 bad_soft: Color32::from_rgba_unmultiplied(181, 43, 39, 20),
-                info: Color32::from_rgb(29, 78, 107),        // #1D4E6B Kon-iro (8.6:1)
+                info: Color32::from_rgb(29, 78, 107),
                 info_soft: Color32::from_rgba_unmultiplied(29, 78, 107, 20),
-                purple: Color32::from_rgb(91, 62, 150),      // #5B3E96 Kikyo Iris (8.1:1 AAA)
+                purple: Color32::from_rgb(91, 62, 150),
                 purple_soft: Color32::from_rgba_unmultiplied(91, 62, 150, 20),
             }
         }
@@ -205,7 +195,7 @@ pub enum BtnKind {
     Ghost,
 }
 
-/// Crisp `7px` rounded-rectangle button with optional leading Lucide icon.
+/// Flat solid/outline controls. State changes never move the label.
 pub fn ui_button(
     ui: &mut Ui,
     p: Palette,
@@ -216,7 +206,7 @@ pub fn ui_button(
     ui_button_enabled(ui, p, kind, icon, label, true, None)
 }
 
-/// Crisp `7px` rounded-rectangle button supporting an explicit disabled state + tooltip.
+/// The same control with a disabled state and an optional reason.
 pub fn ui_button_enabled(
     ui: &mut Ui,
     p: Palette,
@@ -226,17 +216,19 @@ pub fn ui_button_enabled(
     enabled: bool,
     disabled_tip: Option<&str>,
 ) -> bool {
-    let height = 34.0;
-    let pad_x = 14.0;
-    let icon_gap = 7.0;
+    let height = 38.0;
+    let pad_x = 13.0;
+    let icon_gap = 8.0;
     let icon_sz = 14.0;
-    let text_font = FontId::proportional(13.0);
-
-    let text_galley = ui
-        .painter()
-        .layout_no_wrap(label.to_string(), text_font.clone(), Color32::WHITE);
+    let icon_well = 14.0;
+    // Measure once. The same egui galley is reused at paint time.
+    let text_galley = ui.painter().layout_no_wrap(
+        label.into(),
+        FontId::proportional(13.5),
+        Color32::PLACEHOLDER,
+    );
     let icon_w = if icon.is_some() {
-        icon_sz + icon_gap
+        icon_well + icon_gap
     } else {
         0.0
     };
@@ -254,18 +246,35 @@ pub fn ui_button_enabled(
     let (mut bg, mut border, mut fg) = match kind {
         BtnKind::Primary => (
             if pressed {
-                p.accent_btn.gamma_multiply(0.9)
+                if p.dark {
+                    Color32::from_rgb(210, 208, 198)
+                } else {
+                    Color32::from_rgb(29, 30, 25)
+                }
             } else if hovered {
                 p.accent_btn_hover
             } else {
                 p.accent_btn
             },
             Stroke::NONE,
-            Color32::WHITE,
+            p.canvas,
         ),
         BtnKind::Secondary => (
-            if hovered { p.btn_sec_hover } else { p.btn_sec_bg },
-            Stroke::new(1.0, p.btn_sec_border),
+            if pressed {
+                p.nav_active_bg
+            } else if hovered {
+                p.btn_sec_hover
+            } else {
+                p.btn_sec_bg
+            },
+            Stroke::new(
+                1.0,
+                if hovered {
+                    p.text_primary
+                } else {
+                    p.btn_sec_border
+                },
+            ),
             p.text_primary,
         ),
         BtnKind::Danger => (
@@ -306,41 +315,35 @@ pub fn ui_button_enabled(
     if !enabled {
         bg = p.card_subtle;
         border = Stroke::new(1.0, p.border_subtle);
-        fg = p.text_muted.gamma_multiply(0.65);
+        fg = p.text_muted;
     }
 
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.rect(
-            rect,
-            CornerRadius::same(7),
-            bg,
-            border,
-            egui::StrokeKind::Inside,
-        );
+        painter.rect(rect, 2, bg, border, egui::StrokeKind::Inside);
         let mut x = rect.min.x + pad_x;
         let cy = rect.center().y;
         if let Some(ic) = icon {
             painter.text(
-                pos2(x + icon_sz * 0.5, cy),
+                pos2(x + icon_well * 0.5, cy),
                 Align2::CENTER_CENTER,
                 icon_str(ic),
                 lucide_font(icon_sz),
                 fg,
             );
-            x += icon_sz + icon_gap;
+            x += icon_well + icon_gap;
         }
-        painter.text(pos2(x, cy), Align2::LEFT_CENTER, label, text_font, fg);
+        let label_y = cy - text_galley.size().y * 0.5;
+        painter.galley(pos2(x, label_y), text_galley, fg);
     }
 
     if hovered {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    if !enabled
-        && let Some(tip) = disabled_tip
-    {
+    if !enabled && let Some(tip) = disabled_tip {
         resp = resp.on_hover_text(tip);
     }
+    control_info(ui, p, &resp, label, enabled, None);
     enabled && resp.clicked()
 }
 
@@ -354,7 +357,7 @@ pub fn ui_icon_btn(ui: &mut Ui, p: Palette, icon: Icon, tooltip: &str) -> bool {
         } else {
             Color32::TRANSPARENT
         };
-        ui.painter().rect_filled(rect, CornerRadius::same(6), fill);
+        ui.painter().rect_filled(rect, CornerRadius::same(2), fill);
         ui.painter().text(
             rect.center(),
             Align2::CENTER_CENTER,
@@ -366,10 +369,11 @@ pub fn ui_icon_btn(ui: &mut Ui, p: Palette, icon: Icon, tooltip: &str) -> bool {
     if hovered {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
+    control_info(ui, p, &resp, tooltip, true, None);
     resp.on_hover_text(tooltip).clicked()
 }
 
-/// High-contrast recessed single-line text input matching Sanzo Wada surfaces with Aizome focus ring
+/// High-contrast single-line text input with a clear focus ring
 /// and optional `Eye`/`EyeOff` reveal toggle for PINs and Base32 secrets.
 pub fn ui_text_input(
     ui: &mut Ui,
@@ -380,6 +384,7 @@ pub fn ui_text_input(
     mono: bool,
     masked_toggle: Option<&mut bool>,
 ) {
+    let width = width.min(ui.available_width());
     let has_toggle = masked_toggle.is_some();
     let is_masked = masked_toggle.as_ref().is_some_and(|rev| !**rev);
     let inner_w = if has_toggle {
@@ -446,7 +451,7 @@ pub fn ui_text_input(
         Frame::new()
             .fill(p.input_bg)
             .stroke(border)
-            .corner_radius(CornerRadius::same(7))
+            .corner_radius(CornerRadius::same(2))
             .inner_margin(inner_margin)
             .show(ui, |ui| {
                 ui.allocate_ui_with_layout(
@@ -499,7 +504,7 @@ pub fn ui_text_area(
         Frame::new()
             .fill(p.input_bg)
             .stroke(border)
-            .corner_radius(CornerRadius::same(7))
+            .corner_radius(CornerRadius::same(2))
             .inner_margin(Margin::symmetric(11, 8))
             .show(ui, |ui| {
                 ui.add(
@@ -522,7 +527,7 @@ pub fn ui_pill(ui: &mut Ui, p: Palette, tone: ChipTone, icon: Option<Icon>, labe
     Frame::new()
         .fill(bg)
         .stroke(Stroke::new(1.0, border))
-        .corner_radius(CornerRadius::same(99))
+        .corner_radius(CornerRadius::same(2))
         .inner_margin(Margin::symmetric(10, 4))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -547,7 +552,7 @@ pub fn paint_icon_well(
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(box_size), Sense::hover());
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(8), bg);
+        painter.rect_filled(rect, CornerRadius::same(2), bg);
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
@@ -579,7 +584,7 @@ pub fn ui_banner(
     Frame::new()
         .fill(bg)
         .stroke(Stroke::new(1.0, border))
-        .corner_radius(CornerRadius::same(9))
+        .corner_radius(CornerRadius::same(2))
         .inner_margin(Margin::symmetric(14, 12))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -609,7 +614,7 @@ pub fn ui_banner(
                 Frame::new()
                     .fill(p.input_bg)
                     .stroke(Stroke::new(1.0, p.border_subtle))
-                    .corner_radius(CornerRadius::same(6))
+                    .corner_radius(CornerRadius::same(2))
                     .inner_margin(Margin::symmetric(10, 6))
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
@@ -644,7 +649,7 @@ pub fn ui_segmented<T: Copy + PartialEq>(
     Frame::new()
         .fill(p.tray)
         .stroke(Stroke::new(1.0, p.border_subtle))
-        .corner_radius(CornerRadius::same(8))
+        .corner_radius(CornerRadius::same(2))
         .inner_margin(Margin::same(3))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -682,7 +687,7 @@ pub fn ui_segmented<T: Copy + PartialEq>(
                         let painter = ui.painter();
                         painter.rect(
                             rect,
-                            CornerRadius::same(6),
+                            CornerRadius::same(2),
                             fill,
                             stroke,
                             egui::StrokeKind::Inside,
@@ -704,6 +709,7 @@ pub fn ui_segmented<T: Copy + PartialEq>(
                     if hovered {
                         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                     }
+                    control_info(ui, p, &resp, label, true, Some(active));
                     if resp.clicked() {
                         picked = Some(val);
                     }
@@ -719,34 +725,103 @@ pub fn ui_progress_bar(ui: &mut Ui, p: Palette, fraction: f32, fill_color: Color
     let (rect, _) = ui.allocate_exact_size(vec2(w, 7.0), Sense::hover());
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(4), p.tray);
+        painter.rect_filled(rect, CornerRadius::same(2), p.tray);
         let clamped = fraction.clamp(0.0, 1.0);
         if clamped > 0.0 {
             let fill_rect = egui::Rect::from_min_max(
                 rect.min,
                 pos2(rect.min.x + rect.width() * clamped, rect.max.y),
             );
-            painter.rect_filled(fill_rect, CornerRadius::same(4), fill_color);
+            painter.rect_filled(fill_rect, CornerRadius::same(2), fill_color);
         }
     }
 }
 
-pub fn ui_page_header(ui: &mut Ui, p: Palette, icon: Icon, title: &str, subtitle: &str) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 12.0;
-        paint_icon_well(ui, icon, p.accent_fg, p.accent_soft, 38.0, 19.0);
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(
-                RichText::new(title)
-                    .size(20.0)
-                    .strong()
-                    .color(p.text_primary),
-            );
-            ui.label(RichText::new(subtitle).size(12.5).color(p.text_muted));
-        });
+pub fn ui_page_header(
+    ui: &mut Ui,
+    p: Palette,
+    title: &str,
+    subtitle: &str,
+    progress: f32,
+    icon: Icon,
+) {
+    let overview = matches!(icon, Icon::LayoutDashboard);
+    let width = ui.available_width();
+    let spacious = width >= 625.0;
+    let art_width = if overview {
+        (width * 0.45).min(310.0)
+    } else if spacious {
+        183.0
+    } else {
+        108.0
+    };
+    let inset = 19.0;
+    let text_w = (width - art_width - 2.0 * inset).max(160.0);
+    let painter = ui.painter().clone();
+    let sub = painter.layout(
+        subtitle.into(),
+        FontId::proportional(14.0),
+        p.text_secondary,
+        text_w,
+    );
+    let title_sz = if overview && spacious {
+        36.0
+    } else if spacious {
+        30.0
+    } else {
+        26.0
+    };
+    let heading = if overview { "Device overview" } else { title };
+    let label = painter.layout(
+        heading.into(),
+        FontId::proportional(title_sz),
+        p.text_primary,
+        text_w,
+    );
+    let index = match icon {
+        Icon::LayoutDashboard => "01  /  LOCAL WORKSPACE",
+        Icon::Clock => "02  /  TIME-BASED AUTHENTICATION",
+        Icon::KeyRound => "03  /  PUBLIC-KEY CREDENTIALS",
+        Icon::QrCode => "04  /  TRUSTED DEVICES",
+        Icon::HardDrive => "05  /  BACKUP & RESTORE",
+        Icon::ShieldCheck => "06  /  VERIFICATION & PREFERENCES",
+        _ => "NOISE KEY",
+    };
+    let copy_h = label.size().y + sub.size().y + 30.0;
+    let desired: f32 = if overview {
+        if spacious { 194.0 } else { 152.0 }
+    } else if spacious {
+        112.0
+    } else {
+        102.0
+    };
+    let height = desired.max(copy_h + 32.0);
+    let (header, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{heading}. {subtitle}"))
     });
-    ui.add_space(16.0);
+    let art = egui::Rect::from_min_max(
+        pos2(header.right() - art_width - 13.0, header.top() + 10.0),
+        header.right_bottom() - vec2(13.0, 10.0),
+    );
+    crate::brand::header_backdrop(ui, header, art, p);
+    painter.rect_stroke(
+        header,
+        CornerRadius::same(2),
+        Stroke::new(1.0, p.border),
+        egui::StrokeKind::Inside,
+    );
+    crate::brand::plate(ui, art, p, progress);
+    let mut pos = pos2(header.left() + inset, header.center().y - copy_h * 0.5);
+    let mut meta =
+        egui::text::LayoutJob::simple(index.into(), FontId::monospace(10.0), p.text_muted, text_w);
+    meta.sections[0].format.extra_letter_spacing = 0.7;
+    painter.galley(pos, painter.layout_job(meta), p.text_muted);
+    pos.y += 22.0;
+    let next = pos + vec2(0.0, label.size().y + 8.0);
+    painter.galley(pos, label, p.text_primary);
+    painter.galley(next, sub, p.text_secondary);
+    ui.add_space(8.0);
 }
 
 pub fn ui_card(
@@ -760,8 +835,11 @@ pub fn ui_card(
     Frame::new()
         .fill(p.card)
         .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(Margin::symmetric(20, 18))
+        .corner_radius(CornerRadius::same(2))
+        .inner_margin(Margin::symmetric(
+            20,
+            if ui.available_width() < 560.0 { 14 } else { 18 },
+        ))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -773,14 +851,14 @@ pub fn ui_card(
                 );
                 ui.label(
                     RichText::new(title)
-                        .size(14.5)
+                        .size(16.0)
                         .strong()
                         .color(p.text_primary),
                 );
             });
             if let Some(sub) = subtitle {
                 ui.add_space(3.0);
-                ui.label(RichText::new(sub).size(12.0).color(p.text_muted));
+                ui.label(RichText::new(sub).size(13.0).color(p.text_secondary));
             }
             ui.add_space(14.0);
             add_contents(ui);
@@ -798,7 +876,7 @@ pub fn ui_danger_card(
     Frame::new()
         .fill(p.danger_bg)
         .stroke(Stroke::new(1.0, p.danger_border))
-        .corner_radius(CornerRadius::same(12))
+        .corner_radius(CornerRadius::same(2))
         .inner_margin(Margin::symmetric(20, 18))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -824,7 +902,7 @@ pub fn ui_row_box(ui: &mut Ui, p: Palette, add_contents: impl FnOnce(&mut Ui)) {
     Frame::new()
         .fill(p.card_subtle)
         .stroke(Stroke::new(1.0, p.border_subtle))
-        .corner_radius(CornerRadius::same(9))
+        .corner_radius(CornerRadius::same(2))
         .inner_margin(Margin::symmetric(14, 11))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -842,11 +920,11 @@ pub fn ui_metric_tile(
     value: &str,
 ) {
     let (fg, soft, _) = tone.colors(p);
-    let inner_w = (tile_width - 28.0).max(120.0);
+    let inner_w = (tile_width - 30.0).max(120.0);
     Frame::new()
         .fill(p.card_subtle)
         .stroke(Stroke::new(1.0, p.border_subtle))
-        .corner_radius(CornerRadius::same(9))
+        .corner_radius(CornerRadius::same(2))
         .inner_margin(Margin::symmetric(14, 12))
         .show(ui, |ui| {
             ui.set_min_width(inner_w);
@@ -899,6 +977,21 @@ pub fn ui_divider(ui: &mut Ui, p: Palette) {
     );
 }
 
+fn control_info(ui: &Ui, p: Palette, resp: &egui::Response, label: &str, enabled: bool, selected: Option<bool>) {
+    resp.widget_info(|| match selected {
+        Some(on) => egui::WidgetInfo::selected(egui::Role::Button, enabled, on, label),
+        None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, label),
+    });
+    if resp.has_focus() {
+        ui.painter().rect_stroke(
+            resp.rect.expand(2.0),
+            CornerRadius::same(2),
+            Stroke::new(2.0, p.text_primary),
+            egui::StrokeKind::Outside,
+        );
+    }
+}
+
 pub fn ui_nav_item(
     ui: &mut Ui,
     p: Palette,
@@ -906,9 +999,10 @@ pub fn ui_nav_item(
     icon: Icon,
     label: &str,
     hint: &str,
+    reduce_motion: bool,
 ) -> bool {
     let width = ui.available_width();
-    let desired = vec2(width, 46.0);
+    let desired = vec2(width, 50.0);
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
     let hovered = resp.hovered();
 
@@ -922,27 +1016,23 @@ pub fn ui_nav_item(
 
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(8), fill);
+        painter.rect_filled(rect, CornerRadius::same(2), fill);
 
-        if active {
+        let progress = if reduce_motion {
+            if active { 1.0 } else { 0.0 }
+        } else {
+            ui.ctx().animate_bool_with_time(resp.id.with("selection"), active, 0.16)
+        };
+        if progress > 0.0 {
             let bar = egui::Rect::from_min_max(
-                pos2(rect.min.x + 2.0, rect.min.y + 9.0),
-                pos2(rect.min.x + 5.0, rect.max.y - 9.0),
+                pos2(rect.min.x, rect.center().y - progress * 12.0),
+                pos2(rect.min.x + 2.0, rect.center().y + progress * 12.0),
             );
             painter.rect_filled(bar, CornerRadius::same(2), p.accent_fg);
         }
 
-        let icon_rect = egui::Rect::from_center_size(
-            pos2(rect.min.x + 26.0, rect.center().y),
-            Vec2::splat(28.0),
-        );
-        painter.rect_filled(
-            icon_rect,
-            CornerRadius::same(7),
-            if active { p.accent_soft } else { Color32::TRANSPARENT },
-        );
         painter.text(
-            icon_rect.center(),
+            pos2(rect.min.x + 21.0, rect.center().y),
             Align2::CENTER_CENTER,
             icon_str(icon),
             lucide_font(15.5),
@@ -962,17 +1052,17 @@ pub fn ui_nav_item(
         };
 
         painter.text(
-            pos2(rect.min.x + 48.0, rect.min.y + 15.0),
+            pos2(rect.min.x + 39.0, rect.min.y + 16.5),
             Align2::LEFT_CENTER,
             label,
-            FontId::proportional(13.0),
+            FontId::proportional(14.0),
             title_color,
         );
         painter.text(
-            pos2(rect.min.x + 48.0, rect.min.y + 31.5),
+            pos2(rect.min.x + 39.0, rect.min.y + 34.5),
             Align2::LEFT_CENTER,
             hint,
-            FontId::proportional(10.8),
+            FontId::proportional(11.5),
             p.text_muted,
         );
     }
@@ -980,5 +1070,44 @@ pub fn ui_nav_item(
     if hovered {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
+    control_info(ui, p, &resp, label, true, Some(active));
     resp.clicked()
+}
+
+
+#[test]
+fn keyboard_activates_navigation_but_not_disabled_actions() {
+    use egui::{Event, Key, RawInput};
+    let ctx = Context::default();
+    install_lucide_font(&ctx);
+    let p = Palette::for_mode(craft_theme::Mode::Dark);
+    let mut focus = None;
+    let mut activated = false;
+    for pass in 0..2 {
+        if let Some(id) = focus {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
+        let input = RawInput {
+            events: if pass == 1 {
+                vec![Event::Key {
+                    key: Key::Enter,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Default::default(),
+                }]
+            } else {
+                vec![]
+            },
+            ..Default::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            ui.set_width(210.0);
+            focus = Some(ui.next_auto_id());
+            activated |= ui_nav_item(ui, p, false, Icon::KeyRound, "Passkeys", "Signing", true);
+            assert!(!ui_button_enabled(ui, p, BtnKind::Danger, None, "Delete", false, None));
+        });
+        out.drop_without_applying_deltas();
+    }
+    assert!(activated);
 }

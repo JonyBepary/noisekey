@@ -62,6 +62,8 @@ pub enum BackendCmd {
 
 #[derive(Debug)]
 pub enum BackendEvent {
+    OverviewFailed(String),
+    OathListFailed(String),
     OverviewLoaded {
         status: DaemonStatus,
         dongle: Option<DongleOverview>,
@@ -72,7 +74,7 @@ pub enum BackendEvent {
     OathListLoaded(Vec<OathItem>),
     OathCodeReady { name: String, code: String, step: u64 },
     PasskeysLoaded(PasskeyInventory),
-    PqTestFinished(String),
+    PqTestFinished { message: String, verified: bool },
     Spake2Armed { code: String, uri: String },
     Toast { is_error: bool, message: String },
     Busy(bool),
@@ -139,6 +141,7 @@ async fn ipc_call(req: IpcRequest) -> Result<serde_json::Value> {
         )
     })?;
     let bytes = serde_json::to_vec(&req)?;
+    companion_core::ipc_types::check_frame_len(bytes.len())?;
     stream.write_all(&(bytes.len() as u32).to_le_bytes()).await?;
     stream.write_all(&bytes).await?;
     stream.flush().await?;
@@ -146,6 +149,7 @@ async fn ipc_call(req: IpcRequest) -> Result<serde_json::Value> {
     let mut len_buf = [0u8; 4];
     stream.read_exact(&mut len_buf).await?;
     let len = u32::from_le_bytes(len_buf) as usize;
+    companion_core::ipc_types::check_frame_len(len)?;
     let mut resp_buf = vec![0u8; len];
     stream.read_exact(&mut resp_buf).await?;
     let resp: IpcResponse = serde_json::from_slice(&resp_buf)?;
@@ -168,7 +172,7 @@ fn parse_dongle_overview(data: &serde_json::Value) -> Result<DongleOverview> {
     let ctap_hex = data["ctap_get_info_hex"].as_str().unwrap_or("");
     let info = hex::decode(info_hex)?;
     let ctap = hex::decode(ctap_hex).unwrap_or_default();
-    if info.len() < 12 {
+    if info.len() < 16 {
         bail!("Dongle GetInfo too short ({} bytes)", info.len());
     }
     let ble_addr = format!(
@@ -176,9 +180,7 @@ fn parse_dongle_overview(data: &serde_json::Value) -> Result<DongleOverview> {
         info[9], info[8], info[7], info[6], info[5], info[4]
     );
     let mut did = [0u8; 4];
-    if info.len() >= 16 {
-        did.copy_from_slice(&info[12..16]);
-    }
+    did.copy_from_slice(&info[12..16]);
     Ok(DongleOverview {
         fw_major: info[0],
         fw_minor: info[1],
@@ -201,22 +203,14 @@ fn send_ev(tx: &Sender<BackendEvent>, ctx: &egui::Context, ev: BackendEvent) {
 async fn handle_cmd(cmd: BackendCmd, tx: &Sender<BackendEvent>, ctx: &egui::Context) {
     match cmd {
         BackendCmd::RefreshOverview => {
-            let status_val = match ipc_call(IpcRequest::Status).await {
-                Ok(v) => v,
+            let status = match ipc_call(IpcRequest::Status).await.and_then(|value| {
+                Ok(serde_json::from_value::<DaemonStatus>(value)?)
+            }) {
+                Ok(status) => status,
                 Err(e) => {
-                    send_ev(
-                        tx,
-                        ctx,
-                        BackendEvent::Toast {
-                            is_error: true,
-                            message: format!("{e:#}"),
-                        },
-                    );
+                    send_ev(tx, ctx, BackendEvent::OverviewFailed(format!("Status unavailable: {e:#}")));
                     return;
                 }
-            };
-            let Ok(status) = serde_json::from_value::<DaemonStatus>(status_val) else {
-                return;
             };
             let audit = ipc_call(IpcRequest::AuditLog { limit: 30 })
                 .await
@@ -260,28 +254,12 @@ async fn handle_cmd(cmd: BackendCmd, tx: &Sender<BackendEvent>, ctx: &egui::Cont
         }
         BackendCmd::RefreshOathList => match ipc_call(IpcRequest::OathList).await {
             Ok(v) => {
-                let mut list = Vec::new();
-                if let Some(arr) = v["accounts"].as_array() {
-                    for item in arr {
-                        list.push(OathItem {
-                            name: item["name"].as_str().unwrap_or("").to_string(),
-                            alg: item["alg"].as_str().unwrap_or("SHA1").to_string(),
-                            digits: item["digits"].as_u64().unwrap_or(6) as u8,
-                            code: None,
-                            computed_step: 0,
-                        });
-                    }
+                match parse_accounts(&v) {
+                    Ok(list) => send_ev(tx, ctx, BackendEvent::OathListLoaded(list)),
+                    Err(e) => send_ev(tx, ctx, BackendEvent::OathListFailed(format!("{e:#}"))),
                 }
-                send_ev(tx, ctx, BackendEvent::OathListLoaded(list));
             }
-            Err(e) => send_ev(
-                tx,
-                ctx,
-                BackendEvent::Toast {
-                    is_error: true,
-                    message: format!("OATH list failed: {e:#}"),
-                },
-            ),
+            Err(e) => send_ev(tx, ctx, BackendEvent::OathListFailed(format!("{e:#}"))),
         },
         BackendCmd::ComputeOathCode {
             name,
@@ -299,12 +277,13 @@ async fn handle_cmd(cmd: BackendCmd, tx: &Sender<BackendEvent>, ctx: &egui::Cont
             .await
             {
                 Ok(v) => {
-                    let code = if let Some(otp) = v["otp_u32"].as_u64() {
-                        format!("{otp:0width$}", width = digits.clamp(6, 8) as usize)
-                    } else {
-                        v["code"].as_str().unwrap_or("------").to_string()
-                    };
-                    send_ev(tx, ctx, BackendEvent::OathCodeReady { name, code, step });
+                    match parse_code(&v, digits, step) {
+                        Ok((code, step)) => send_ev(tx, ctx, BackendEvent::OathCodeReady { name, code, step }),
+                        Err(e) => send_ev(tx, ctx, BackendEvent::Toast {
+                            is_error: true,
+                            message: e.to_string(),
+                        }),
+                    }
                 }
                 Err(e) => send_ev(
                     tx,
@@ -466,7 +445,7 @@ async fn handle_cmd(cmd: BackendCmd, tx: &Sender<BackendEvent>, ctx: &egui::Cont
                         sig.len(),
                         if ok { "PASS" } else { "FAIL" }
                     );
-                    send_ev(tx, ctx, BackendEvent::PqTestFinished(msg.clone()));
+                    send_ev(tx, ctx, BackendEvent::PqTestFinished { message: msg.clone(), verified: ok });
                     send_ev(
                         tx,
                         ctx,
@@ -749,4 +728,50 @@ async fn handle_cmd(cmd: BackendCmd, tx: &Sender<BackendEvent>, ctx: &egui::Cont
             }
         }
     }
+}
+
+fn parse_accounts(value: &serde_json::Value) -> Result<Vec<OathItem>> {
+    let accounts = value["accounts"].as_array().ok_or_else(|| anyhow!("Invalid account list"))?;
+    accounts.iter().map(|item| {
+        let name = item["name"].as_str().unwrap_or_default();
+        companion_core::otpauth::check_name(name)?;
+        let digits = item["digits"].as_u64().unwrap_or_default();
+        anyhow::ensure!((6..=8).contains(&digits), "Invalid number of digits");
+        Ok(OathItem {
+            name: name.to_owned(),
+            alg: item["alg"].as_str().unwrap_or("Unknown").to_owned(),
+            digits: digits as u8,
+            code: None,
+            computed_step: 0,
+        })
+    }).collect()
+}
+
+fn parse_code(value: &serde_json::Value, digits: u8, requested_step: u64) -> Result<(String, u64)> {
+    anyhow::ensure!((6..=8).contains(&digits), "Invalid number of digits");
+    // New daemons report the exact counter used after the user approves. Older
+    // daemons get the earlier request time so we never extend a code's lifetime.
+    let step = match value.get("step") {
+        None => requested_step,
+        Some(s) => s.as_u64().ok_or_else(|| anyhow!("Invalid time step"))?,
+    };
+    let code = if let Some(otp) = value["otp_u32"].as_u64() {
+        format!("{otp:0width$}", width = digits as usize)
+    } else {
+        value["code"].as_str().unwrap_or_default().to_owned()
+    };
+    anyhow::ensure!(code.len() == digits as usize && code.bytes().all(|b| b.is_ascii_digit()),
+        "Invalid code response");
+    Ok((code, step))
+}
+
+#[test]
+fn code_requires_valid_digits_and_tracks_actual_counter() {
+    use serde_json::json;
+    assert_eq!(parse_code(&json!({"otp_u32": 19, "step": 8}), 8, 7).unwrap(), ("00000019".into(), 8));
+    assert_eq!(parse_code(&json!({"code":"012345"}), 6, 7).unwrap().1, 7);
+    assert!(parse_code(&json!({"code":"------"}), 6, 7).is_err());
+    assert!(parse_code(&json!({"otp_u32":1234567}), 6, 7).is_err());
+    assert!(parse_accounts(&json!({"accounts":[{"name":"key","digits":262}]})).is_err());
+    assert!(parse_accounts(&json!({})).is_err());
 }

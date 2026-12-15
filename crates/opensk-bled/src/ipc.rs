@@ -18,8 +18,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Mutex, oneshot};
 
-const MAX_IPC_FRAME_LEN: usize = 1024 * 1024;
-
 pub struct DaemonContext {
     pub engine: Arc<HubEngine>,
     pub approval: Arc<dyn ApprovalHandler>,
@@ -336,6 +334,7 @@ async fn execute_ipc_req(req: IpcRequest, ctx: &DaemonContext) -> Result<serde_j
             sha256,
         } => {
             let secret = hex::decode(&secret_hex)?;
+            companion_core::otpauth::check_enrollment(&name, &secret, digits)?;
             let mut payload = Vec::new();
             payload.push(0x01);
             payload.push(u8::from(sha256));
@@ -350,6 +349,7 @@ async fn execute_ipc_req(req: IpcRequest, ctx: &DaemonContext) -> Result<serde_j
             Ok(serde_json::json!({ "added": name }))
         }
         IpcRequest::OathDelete { name } => {
+            companion_core::otpauth::check_name(&name)?;
             let mut payload = vec![0x03, name.len() as u8];
             payload.extend_from_slice(name.as_bytes());
             let (st, _) = ctx.engine.oath_op(&payload).await?;
@@ -359,6 +359,8 @@ async fn execute_ipc_req(req: IpcRequest, ctx: &DaemonContext) -> Result<serde_j
             Ok(serde_json::json!({ "deleted": name }))
         }
         IpcRequest::OathCode { name, period } => {
+            companion_core::otpauth::check_name(&name)?;
+            anyhow::ensure!(period > 0, "OTP period must be positive");
             let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
             let counter = now / period.max(1);
             let mut payload = vec![0x04];
@@ -370,7 +372,7 @@ async fn execute_ipc_req(req: IpcRequest, ctx: &DaemonContext) -> Result<serde_j
                 bail!("OATH code failed: 0x{:02x}", st);
             }
             let otp = u32::from_be_bytes(data[0..4].try_into().unwrap());
-            Ok(serde_json::json!({ "name": name, "code": format!("{otp:06}"), "otp_u32": otp }))
+            Ok(serde_json::json!({ "name": name, "code": format!("{otp:06}"), "otp_u32": otp, "step": counter }))
         }
         IpcRequest::BackupExport => {
             let env = ctx.engine.backup_export().await?;
@@ -423,9 +425,7 @@ pub async fn read_ipc_frame<T: serde::de::DeserializeOwned>(
     let mut len_buf = [0u8; 4];
     stream.read_exact(&mut len_buf).await?;
     let len = u32::from_le_bytes(len_buf) as usize;
-    if len == 0 || len > MAX_IPC_FRAME_LEN {
-        bail!("Invalid IPC frame length: {len}");
-    }
+    companion_core::ipc_types::check_frame_len(len)?;
     let mut buf = vec![0u8; len];
     stream.read_exact(&mut buf).await?;
     Ok(serde_json::from_slice(&buf)?)
@@ -436,6 +436,7 @@ pub async fn write_ipc_frame<T: serde::Serialize>(
     msg: &T,
 ) -> Result<()> {
     let bytes = serde_json::to_vec(msg)?;
+    companion_core::ipc_types::check_frame_len(bytes.len())?;
     stream.write_all(&(bytes.len() as u32).to_le_bytes()).await?;
     stream.write_all(&bytes).await?;
     stream.flush().await?;

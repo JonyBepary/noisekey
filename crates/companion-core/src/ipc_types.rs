@@ -4,6 +4,12 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// Shared frame limit for both directions, before allocating a receive buffer.
+pub fn check_frame_len(len: usize) -> anyhow::Result<()> {
+    anyhow::ensure!((1..=1024 * 1024).contains(&len), "Invalid IPC frame length: {len}");
+    Ok(())
+}
+
 /// Returns the default per-user Unix socket path (`$XDG_RUNTIME_DIR/opensk-ble.sock`).
 pub fn default_socket_path() -> PathBuf {
     if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR")
@@ -158,4 +164,11 @@ pub enum IpcResponse {
     Ok { data: serde_json::Value },
     Denied { reason: String },
     Error { message: String },
+}
+
+#[test]
+fn frame_bounds_apply_to_requests_and_replies() {
+    assert!(check_frame_len(0).is_err());
+    assert!(check_frame_len(1024 * 1024).is_ok());
+    assert!(check_frame_len(1024 * 1024 + 1).is_err());
 }

@@ -30,6 +30,7 @@ pub struct HubSettings {
     pub theme_mode: ThemeModePref,
     pub clipboard_clear_secs: u64,
     pub active_tab: u8,
+    pub reduce_motion: bool,
 }
 
 impl Default for HubSettings {
@@ -38,6 +39,7 @@ impl Default for HubSettings {
             theme_mode: ThemeModePref::System,
             clipboard_clear_secs: 30,
             active_tab: 0,
+            reduce_motion: false,
         }
     }
 }

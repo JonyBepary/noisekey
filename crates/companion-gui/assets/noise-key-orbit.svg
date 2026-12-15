@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title">
+  <title id="title">Noise Key orbit mark</title>
+  <path d="M79.489 29.351 A36 36 0 1 1 24.544 24.544" fill="none" stroke="#282924" stroke-width="2.35"/>
+  <path d="M22 76 47 29 57 25 68 30 88 44 54 65Z M43 78 61 62 75 66Z" fill="#282924"/>
+  <circle cx="65" cy="39" r="3.4" fill="#BC872D"/>
+</svg>

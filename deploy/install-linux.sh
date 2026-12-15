@@ -27,6 +27,8 @@ systemctl --user daemon-reload
 
 echo "[3/4] Installing desktop launcher (opensk-ble-hub.desktop)..."
 mkdir -p "$HOME/.local/share/applications"
+install -Dm644 "$REPO_DIR/crates/companion-gui/assets/noise-key-logo.png" \
+  "$HOME/.local/share/icons/hicolor/256x256/apps/opensk-ble-hub.png"
 sed "s|Exec=.*|Exec=$REPO_DIR/target/release-desktop/opensk-ble-hub|" \
   "$SCRIPT_DIR/opensk-ble-hub.desktop" \
   > "$HOME/.local/share/applications/opensk-ble-hub.desktop"
